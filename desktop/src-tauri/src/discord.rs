@@ -22,6 +22,8 @@ struct Bot {
     http: reqwest::Client,
     names: Arc<Mutex<HashMap<u64, String>>>,
     ssrc: Arc<Mutex<HashMap<u32, u64>>>,
+    /// Live transcript while OBS is not recording (no files written).
+    cutter: Arc<Mutex<recorder::LiveCutter>>,
     current: Arc<Mutex<Option<(GuildId, ChannelId)>>>,
     ctx: Arc<Mutex<Option<Context>>>,
     joining: Arc<tokio::sync::Mutex<()>>,
@@ -54,7 +56,7 @@ impl Discord {
         let bot = Bot {
             sh: sh.clone(), rec, owners, live: settings::live_model(&sh) != "off",
             http: reqwest::Client::builder().timeout(Duration::from_secs(120)).build().unwrap(),
-            names: Default::default(), ssrc: Default::default(), current: Default::default(), ctx: Default::default(),
+            names: Default::default(), ssrc: Default::default(), cutter: Default::default(), current: Default::default(), ctx: Default::default(),
             joining: Default::default(), follow: self.follow.clone(),
         };
         *self.bot.lock().unwrap() = Some(bot.clone());
@@ -284,9 +286,14 @@ impl VoiceHandler for Receiver {
                 }
                 let quiet: Vec<u64> = tick.silent.iter().filter_map(|s| map.get(s).copied()).collect();
                 if b.rec.active() {
+                    b.cutter.lock().unwrap().reset();
                     for u in b.rec.tick(audio, &quiet) {
                         if b.live { recorder::send_live(&b.http, u); }
                     }
+                } else if b.live {
+                    // OBS is not recording: still show the live transcript, just keep no tracks
+                    let utts = b.cutter.lock().unwrap().tick(audio, &quiet);
+                    for u in utts { recorder::send_live(&b.http, u); }
                 }
                 let mut talking: Vec<String> = talking.into_iter().collect();
                 talking.sort();

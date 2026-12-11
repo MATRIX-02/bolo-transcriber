@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-11
+
+### Fixed
+- Discord meetings: the live transcript now works as soon as the bot is in your voice channel. OBS no longer has to be connected or recording; OBS is only needed to save the recording and per-person tracks.
+
 ### Changed
 - **New name and look: Bolo** (formerly Transcriber). New "Screenplay" design on every screen:
   - a top bar instead of the sidebar;
@@ -51,5 +56,6 @@ The desktop app: modular, any-AI, installable.
 - Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
 - Discord + OBS agent recording each speaker on their own track for exact names.
 
-[Unreleased]: ../../compare/v2.0.0...HEAD
+[Unreleased]: ../../compare/v2.1.0...HEAD
+[2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0

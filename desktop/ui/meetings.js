@@ -10,13 +10,13 @@ on("status", s => {
   $("#sesSub").textContent = !ses ? "Start a session to connect OBS and the Discord bot. Nothing connects until you do."
     : o.recording ? `Capturing ${d.tracks || 0} speaker track(s). Stop recording in OBS to transcribe.`
     : d.paused ? "The bot is set to stay out of voice - click Rejoin on the Discord card to let it follow you."
-    : d.channel && o.state === "connected" ? "Start recording in OBS. Each person in the channel gets their own track."
-    : "Waiting for " + [o.state !== "connected" && "OBS", !d.channel && "you to join a voice channel"].filter(Boolean).join(" and ") + "…";
+    : d.channel ? "Live transcript is on. To also save each person's audio and get the full transcript, start recording in OBS" + (o.state === "connected" ? "." : " (OBS isn't connected yet).")
+    : "Join a voice channel in Discord - the bot follows you and the live transcript starts. OBS is only needed to save the recording.";
   if (!ses) return;
   const hv = (id, text, cls, sub) => { const v = $("#" + id); v.textContent = text; v.className = "v " + (cls || ""); $("#" + id + "Sub").textContent = sub || ""; };
   hv("hObs", o.recording ? (o.paused ? "Paused" : "● Recording") : o.state === "connected" ? "Connected" : o.state === "connecting" ? "Connecting…" : "Not connected",
      o.recording ? "rec" : o.state === "connected" ? "ok" : "bad",
-     o.recording ? clock(o.elapsed) : o.state === "connected" ? "Waiting for you to start recording" : (o.error || "Start OBS and turn on its WebSocket server"));
+     o.recording ? clock(o.elapsed) : o.state === "connected" ? "Waiting for you to start recording" : (o.error ? o.error + " - only needed to save the recording" : "Optional - only needed to save the recording"));
   const tg = $("#dToggle");
   tg.hidden = !(d.state === "online" || d.paused);
   tg.textContent = d.paused ? "Rejoin" : "Leave voice";

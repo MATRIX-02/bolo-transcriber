@@ -145,6 +145,40 @@ impl Recorder {
     }
 }
 
+/// Live transcript without recording: when OBS is not recording, cut each speaker's audio into utterances
+/// (same rules as the recorder) without writing any files. Offsets count from the first speech heard.
+#[derive(Default)]
+pub struct LiveCutter {
+    start: Option<Instant>,
+    users: HashMap<u64, (String, Vec<i16>, f64, u32)>, // name, pcm, start offset (s), quiet ticks
+}
+
+impl LiveCutter {
+    pub fn reset(&mut self) { self.start = None; self.users.clear(); }
+
+    pub fn tick(&mut self, audio: Vec<(u64, String, Vec<i16>)>, quiet: &[u64]) -> Vec<Utterance> {
+        let mut out = vec![];
+        if audio.is_empty() && self.users.is_empty() { return out; }
+        let now = self.start.get_or_insert_with(Instant::now).elapsed().as_secs_f64();
+        for (id, name, pcm) in audio {
+            let u = self.users.entry(id).or_insert_with(|| (name.clone(), vec![], now, 0));
+            u.0 = name;
+            if u.1.is_empty() { u.2 = now; }
+            u.1.extend_from_slice(&pcm);
+            u.3 = 0;
+            if u.1.len() >= LIVE_MAX_SAMPLES { out.push(Utterance { name: u.0.clone(), offset: u.2, pcm: std::mem::take(&mut u.1) }); }
+        }
+        for id in quiet {
+            if let Some(u) = self.users.get_mut(id) {
+                if u.1.is_empty() { continue; }
+                u.3 += 1;
+                if u.3 >= LIVE_GAP_TICKS { u.3 = 0; out.push(Utterance { name: u.0.clone(), offset: u.2, pcm: std::mem::take(&mut u.1) }); }
+            }
+        }
+        out
+    }
+}
+
 fn take_utt(t: &mut Track) -> Utterance {
     t.quiet = 0;
     Utterance { name: t.name.clone(), offset: t.utt_start, pcm: std::mem::take(&mut t.utt) }
@@ -191,4 +225,22 @@ fn urlencode(s: &str) -> String {
         b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
         _ => format!("%{b:02X}"),
     }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn live_cutter_without_recording() {
+        let mut c = LiveCutter::default();
+        // 1 s of speech from Rahul (50 ticks x 20 ms), then silence
+        for _ in 0..50 { assert!(c.tick(vec![(7, "Rahul".into(), vec![100i16; 960])], &[]).is_empty()); }
+        let mut got = vec![];
+        for _ in 0..LIVE_GAP_TICKS { got.extend(c.tick(vec![], &[7])); }
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].name, "Rahul");
+        assert_eq!(got[0].pcm.len(), 50 * 960);
+        // more silence produces nothing new
+        assert!(c.tick(vec![], &[7]).is_empty());
+    }
 }
