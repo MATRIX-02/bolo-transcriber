@@ -1,0 +1,18 @@
+# Transcriber engine (Python 3.10-3.12). Installed by About → "Install engine requirements", or:
+#   python -m pip install -r requirements.txt
+# GPU (NVIDIA): torch comes from the CUDA wheel index below; CPU-only machines can remove that line.
+--extra-index-url https://download.pytorch.org/whl/cu128
+faster-whisper>=1.2,<2
+ctranslate2>=4.6
+nvidia-cublas-cu12>=12.4
+nvidia-cudnn-cu12>=9.1,<10
+torch>=2.8
+torchaudio>=2.8
+pyannote.audio>=4.0,<5
+av>=14
+numpy>=1.26
+huggingface_hub>=0.30
+anthropic>=1
+yt-dlp>=2025.1.1
+python-docx>=1.1
+fpdf2>=2.8

@@ -1,0 +1,31 @@
+# --- secrets & personal data (never commit) ---
+config.json
+config.json.*
+*.tmp
+*.tmp-app
+discord_bot_token.txt
+obs_password.txt
+hf_token.txt
+gemini_key.txt
+ai_keys.json
+ai_keys.json.*
+library.db
+library.db-*
+summary_style.md
+logs/
+sessions/
+reels/
+old_v1/
+
+# --- build output & dependencies ---
+__pycache__/
+*.pyc
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+
+# --- editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

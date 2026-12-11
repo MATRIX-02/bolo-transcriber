@@ -1,0 +1,243 @@
+mod discord;
+mod engine;
+mod modules;
+mod obs;
+mod recorder;
+mod settings;
+mod state;
+mod tray;
+
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::{Manager, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
+
+pub struct App {
+    pub sh: state::Shared,
+    pub engine: engine::Engine,
+    rec: recorder::Recorder,
+    discord: Arc<discord::Discord>,
+    obs_reconnect: Arc<tokio::sync::Notify>,
+    session: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>, // the OBS task of a running session
+}
+
+#[tauri::command]
+fn get_status(app: tauri::State<App>) -> state::Status {
+    app.sh.status()
+}
+
+#[tauri::command]
+fn get_settings(handle: tauri::AppHandle, app: tauri::State<App>) -> Value {
+    let auto = handle.autolaunch().is_enabled().unwrap_or(false);
+    settings::get(&app.sh, auto)
+}
+
+#[tauri::command]
+async fn save_settings(handle: tauri::AppHandle, app: tauri::State<'_, App>, settings: Value) -> Result<(), String> {
+    let before = settings::get(&app.sh, false);
+    settings::save(&app.sh, &settings).map_err(|e| e.to_string())?;
+    let al = handle.autolaunch();
+    if settings["autostart"].as_bool().unwrap_or(false) { let _ = al.enable(); } else { let _ = al.disable(); }
+    // reconnect what changed
+    let in_session = app.sh.status().session;
+    let discord_keys = |v: &Value| (v["bot_token"].clone(), v["owner_ids"].clone());
+    if in_session && discord_keys(&before) != discord_keys(&settings) {
+        let (d, sh, rec) = (app.discord.clone(), app.sh.clone(), app.rec.clone());
+        tokio::spawn(async move { d.restart(sh, rec).await });
+    }
+    let obs_keys = |v: &Value| (v["obs_password"].clone(), v["agent"]["obs_host"].clone(), v["agent"]["obs_port"].clone());
+    if in_session && obs_keys(&before) != obs_keys(&settings) { app.obs_reconnect.notify_waiters(); }
+    if before["python"] != settings["python"] { app.engine.kill(); }
+    Ok(())
+}
+
+#[tauri::command]
+fn save_defaults(app: tauri::State<App>, defaults: Value) -> Result<(), String> {
+    settings::save_defaults(&app.sh, defaults).map_err(|e| e.to_string())
+}
+
+/// Home card / tray: leave voice and stop following (false), or follow again (true).
+#[tauri::command]
+async fn set_discord_connected(app: tauri::State<'_, App>, on: bool) -> Result<(), String> {
+    app.discord.set_follow(&app.sh, on).await;
+    Ok(())
+}
+
+pub fn toggle_discord(handle: &tauri::AppHandle) {
+    let app = handle.state::<App>();
+    let on = app.sh.status().discord.paused; // paused -> connect, else disconnect
+    let (d, sh) = (app.discord.clone(), app.sh.clone());
+    tauri::async_runtime::spawn(async move { d.set_follow(&sh, on).await });
+}
+
+/// Meetings · Discord: connect OBS + the bot. Nothing connects outside a session.
+pub fn session_start(handle: &tauri::AppHandle) -> Result<(), String> {
+    let app = handle.state::<App>();
+    if !modules::flag(&app.sh, "discord", "enabled") {
+        return Err("Turn on the Discord meetings module first (Settings → Modules)".into());
+    }
+    let mut slot = app.session.lock().unwrap();
+    if slot.is_some() { return Ok(()); }
+    let (sh, rec, disc, notify) = (app.sh.clone(), app.rec.clone(), app.discord.clone(), app.obs_reconnect.clone());
+    sh.update(|s| {
+        s.session = true;
+        s.obs = Default::default(); s.obs.state = "connecting".into();
+        s.discord = Default::default(); s.discord.state = "offline".into(); s.discord.detail = Some("Logging in…".into());
+        s.last = Some("Session started - waiting for OBS and Discord".into());
+    });
+    *slot = Some(tauri::async_runtime::spawn(obs::run(sh.clone(), rec.clone(), notify)));
+    tauri::async_runtime::spawn(async move { disc.restart(sh, rec).await });
+    Ok(())
+}
+
+/// End the session: the bot leaves voice and logs out, OBS is disconnected. A recording in progress keeps its tracks.
+pub async fn session_stop(handle: tauri::AppHandle) {
+    let app = handle.state::<App>();
+    let task = app.session.lock().unwrap().take();
+    if let Some(t) = task { t.abort(); }
+    let kept = app.rec.stop(None).map(|d| d.dir.display().to_string());
+    app.discord.stop().await;
+    app.sh.update(|s| {
+        s.session = false;
+        s.obs = Default::default(); s.obs.state = "off".into();
+        s.discord = Default::default(); s.discord.state = "off".into();
+        s.last = Some(match &kept { Some(d) => format!("Session ended during a recording - speaker tracks kept in {d}"), None => "Session ended".into() });
+    });
+}
+
+#[tauri::command]
+fn meeting_start(handle: tauri::AppHandle) -> Result<(), String> { session_start(&handle) }
+
+#[tauri::command]
+async fn meeting_stop(handle: tauri::AppHandle) -> Result<(), String> { session_stop(handle).await; Ok(()) }
+
+pub fn toggle_session(handle: &tauri::AppHandle) {
+    let h = handle.clone();
+    if h.state::<App>().sh.status().session {
+        tauri::async_runtime::spawn(session_stop(h));
+    } else if let Err(e) = session_start(&h) {
+        tray::show(&h, Some("settings"));
+        h.state::<App>().sh.update(|s| s.last = Some(e));
+    }
+}
+
+#[tauri::command]
+fn get_modules(app: tauri::State<App>) -> Value { modules::get(&app.sh) }
+
+#[tauri::command]
+async fn set_module(handle: tauri::AppHandle, module: String, patch: Value) -> Result<Value, String> {
+    let app = handle.state::<App>();
+    let m = modules::set(&app.sh, &module, &patch).map_err(|e| e.to_string())?;
+    let on = m["discord"]["enabled"].as_bool().unwrap_or(false);
+    app.sh.update(|s| s.discord_module = on);
+    if module == "discord" && !on && app.sh.status().session { session_stop(handle.clone()).await; }
+    let _ = tauri::Emitter::emit(&handle, "modules", &m);
+    Ok(m)
+}
+
+#[tauri::command]
+fn restart_engine(app: tauri::State<App>) {
+    app.engine.kill(); // supervisor restarts it
+}
+
+/// About → "Install engine requirements": pip install -r requirements.txt into the engine's Python (hidden),
+/// output appended to logs\engine.log, then the engine restarts.
+#[tauri::command]
+async fn install_engine_deps(app: tauri::State<'_, App>) -> Result<String, String> {
+    let (py, req, log) = (settings::python(&app.sh), app.sh.code.join("requirements.txt"), app.sh.file("logs").join("engine.log"));
+    let _ = std::fs::create_dir_all(app.sh.file("logs"));
+    let status = tokio::task::spawn_blocking(move || -> Result<std::process::ExitStatus, String> {
+        let f = std::fs::OpenOptions::new().create(true).append(true).open(&log).map_err(|e| e.to_string())?;
+        let mut cmd = std::process::Command::new(&py);
+        cmd.args(["-m", "pip", "install", "--upgrade", "-r"]).arg(&req)
+            .stdout(f.try_clone().map_err(|e| e.to_string())?).stderr(f);
+        #[cfg(windows)]
+        { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
+        cmd.status().map_err(|e| format!("could not run Python ({py}): {e}. Install Python 3.12 from python.org first."))
+    }).await.map_err(|e| e.to_string())??;
+    app.engine.kill();
+    if status.success() { Ok("Installed - the engine is restarting".into()) } else { Err(format!("pip failed ({status}) - see logs\\engine.log")) }
+}
+
+/// Open an https link in the default browser (AI "Get a key" links, help).
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") { return Err("only https links".into()); }
+    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_logs(app: tauri::State<App>) {
+    let dir = app.sh.file("logs");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+}
+
+/// logs\app.log - voice/gateway diagnostics. Override with TRANSCRIBER_LOG (e.g. "songbird=trace").
+fn init_log(sh: &state::Shared) {
+    let dir = sh.file("logs");
+    let _ = std::fs::create_dir_all(&dir);
+    let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("app.log")) else { return };
+    let filter = std::env::var("TRANSCRIBER_LOG").unwrap_or_else(|_| "warn,transcriber_lib=info,songbird=info".into());
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new(filter))
+        .with_ansi(false)
+        .with_writer(std::sync::Mutex::new(f))
+        .try_init();
+}
+
+pub fn run() {
+    // Two TLS backends get linked (songbird/serenity vs reqwest); without an explicit choice rustls panics
+    // inside the voice driver and the Discord join silently times out.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app, None)))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps])
+        .setup(|a| {
+            let handle = a.handle().clone();
+            let sh = state::Shared::new(handle.clone(), state::find_dirs());
+            init_log(&sh);
+            let app = App {
+                sh: sh.clone(),
+                engine: engine::Engine::default(),
+                rec: recorder::Recorder::default(),
+                discord: Arc::new(discord::Discord::default()),
+                obs_reconnect: Arc::new(tokio::sync::Notify::new()),
+                session: Default::default(),
+            };
+            tray::build(&handle)?;
+            let eng = app.engine.clone();
+            a.manage(app);
+            tauri::async_runtime::spawn(eng.run(sh.clone()));
+            sh.update(|s| s.discord_module = modules::flag(&sh, "discord", "enabled"));
+            // Discord/OBS connect only on Start session, unless "start a session when the app opens" is on
+            if modules::flag(&sh, "discord", "enabled") && modules::flag(&sh, "discord", "autostart") {
+                let _ = session_start(&handle);
+            }
+            // started by Windows at login: stay in the tray
+            if std::env::args().any(|x| x == "--hidden") {
+                if let Some(w) = a.get_webview_window("main") { let _ = w.hide(); }
+            }
+            Ok(())
+        })
+        .on_window_event(|w, e| {
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                let app = w.app_handle().state::<App>();
+                let to_tray = settings::app_setting(&app.sh, "close_to_tray").and_then(|v| v.as_bool()).unwrap_or(true);
+                if to_tray {
+                    api.prevent_close();
+                    let _ = w.hide();
+                } else {
+                    app.engine.kill();
+                    // recording in progress: close tracks so nothing is lost
+                    let _ = app.rec.stop(None);
+                    w.app_handle().exit(0);
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Transcriber");
+}

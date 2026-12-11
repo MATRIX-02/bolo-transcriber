@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-12-11
+
+The desktop app: modular, any-AI, installable.
+
+### Added
+- Windows installer (per-user, no admin). Engine code is bundled; data lives in `%APPDATA%\Transcriber`.
+- Modules you can switch on or off (Settings → Modules): Meetings · Discord, Watch folders, URL import, Ask library, Study.
+- **Meetings · Discord**: Start/End session. OBS and the bot connect only during a session (optional autostart).
+- **URL import**: transcribe YouTube and 1000+ sites via yt-dlp, with optional video and playlist download.
+- **AI with any provider**: Anthropic (official SDK), OpenAI, Gemini, OpenRouter, any OpenAI-compatible server (Ollama, LM Studio, Groq). Key test, model lists, saved one-click actions, long transcripts handled by map-reduce.
+- Library viewer **Ask AI** tab and **Notes** (saved answers as `name - title.md`).
+- Full-text search over every transcript (SQLite FTS5), with jump-to-moment.
+- **Ask library**: answers across all transcripts with clickable `[source @ time]` citations.
+- **Study**: flashcards (Anki CSV), quizzes, translated subtitles; export to Markdown, Word and PDF.
+- **Settings → Transcription**: every Whisper, VAD and speaker parameter (simple view plus Advanced), each with help and a reset button.
+- **Settings → Models**: download with progress, delete, set default and live model, any Hugging Face CTranslate2 repo or local folder.
+- "?" step-by-step help on every page; **About** page with live checks and "Install engine requirements".
+- Watch folders: master on/off switch and per-folder pause.
+
+### Changed
+- The engine is split into the `engine/` package; `app.py` is now a thin launcher.
+- Multitrack recordings are read from `<name>.tracks/` as well as `<name>.discord/`.
+
+### Removed
+- Built-in Gemini summary (replaced by any-provider AI and your own actions).
+- The browser UI, `agent.py` and the Node Discord bot (replaced by the desktop app).
+
+## [1.0.0] - 2026-12-10
+
+### Added
+- Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
+- Discord + OBS agent recording each speaker on their own track for exact names.
+
+[Unreleased]: ../../compare/v2.0.0...HEAD
+[2.0.0]: ../../releases/tag/v2.0.0

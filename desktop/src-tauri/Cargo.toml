@@ -1,0 +1,37 @@
+[package]
+name = "transcriber"
+version = "2.0.0"
+edition = "2021"
+description = "Transcriber: local Whisper transcription with exact speaker names"
+
+[lib]
+name = "transcriber_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "protocol-asset", "image-png"] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "2.8"
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+anyhow = "1"
+futures-util = "0.3"
+hound = "3.5"
+obws = { version = "0.15", features = ["events"] }
+serenity = { version = "0.12", default-features = false, features = ["client", "gateway", "model", "cache", "voice", "rustls_backend"] }
+songbird = { version = "0.6.1", default-features = false, features = ["driver", "gateway", "serenity", "receive", "rustls", "tungstenite"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing = "0.1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
