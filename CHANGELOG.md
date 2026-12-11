@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- UI polish: instant press feedback, smooth hover and focus states, page and toast transitions, translucent help panel, Windows 11 optical type (Segoe UI Variable), visible keyboard focus.
+- Progress bars animate with `transform` instead of `width` (no layout work while transcribing).
+- Respects the system's reduced-motion, reduced-transparency and high-contrast settings.
+
 ## [2.0.0] - 2026-12-11
 
 The desktop app: modular, any-AI, installable.
