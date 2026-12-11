@@ -73,8 +73,14 @@ const HELP = {
     "Click <b>Show Connect Info</b> and copy the <b>Server Password</b>.",
     "Paste it here and click <b>Save setup</b>."] },
   recorder: { title: "Meetings · Any app", steps: [
-    "This module will record your microphone and your computer's sound as two tracks (You / Others) for Zoom, Meet, Teams or any call.",
-    "It's not built yet. Switch it on in Settings → Modules to see it when it arrives."] },
+    "Put on headphones, join your call in any app (Zoom, Meet, Teams, a browser…).",
+    "Click <b>Start recording</b>. Bolo records your microphone as <b>You</b> and everything your computer plays as <b>Others</b>, as two separate tracks. The meters show both sides are coming in.",
+    "Watch the live transcript while you talk.",
+    "Click <b>Stop recording</b> (or use the tray icon). A <code>Meeting …wav</code> is saved in your recordings folder and the accurate transcript starts automatically.",
+    "Open it in the Library: your lines are always labelled with your name. With <b>Identify speakers</b> on (Transcribe page), the other side is split into Speaker 1, Speaker 2… which you can rename."],
+    tips: ["Without headphones your mic hears the others too, so some of their words can be labelled as yours.",
+      "Pick a different microphone in Setup. The other side is always your current default speaker or headphones (Windows sound settings).",
+      "Anything your computer plays is recorded on the Others side, notification sounds and music included."] },
   watch: { title: "Watch folders", steps: [
     "Pick model, language and speaker settings for the folder, then click <b>Choose folder…</b>.",
     "Tick <b>Also transcribe files already in it</b> to process everything there now; otherwise only new files are.",

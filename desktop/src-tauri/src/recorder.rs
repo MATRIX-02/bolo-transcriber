@@ -147,13 +147,20 @@ impl Recorder {
 
 /// Live transcript without recording: when OBS is not recording, cut each speaker's audio into utterances
 /// (same rules as the recorder) without writing any files. Offsets count from the first speech heard.
-#[derive(Default)]
 pub struct LiveCutter {
     start: Option<Instant>,
+    max: usize,
     users: HashMap<u64, (String, Vec<i16>, f64, u32)>, // name, pcm, start offset (s), quiet ticks
 }
 
+impl Default for LiveCutter {
+    fn default() -> Self { Self { start: None, max: LIVE_MAX_SAMPLES, users: HashMap::new() } }
+}
+
 impl LiveCutter {
+    /// For other sample rates (16 kHz for Meetings · Any app); offsets count from `start`.
+    pub fn at(rate: u32, start: Instant) -> Self { Self { start: Some(start), max: rate as usize * 15, users: HashMap::new() } }
+
     pub fn reset(&mut self) { self.start = None; self.users.clear(); }
 
     pub fn tick(&mut self, audio: Vec<(u64, String, Vec<i16>)>, quiet: &[u64]) -> Vec<Utterance> {
@@ -166,7 +173,7 @@ impl LiveCutter {
             if u.1.is_empty() { u.2 = now; }
             u.1.extend_from_slice(&pcm);
             u.3 = 0;
-            if u.1.len() >= LIVE_MAX_SAMPLES { out.push(Utterance { name: u.0.clone(), offset: u.2, pcm: std::mem::take(&mut u.1) }); }
+            if u.1.len() >= self.max { out.push(Utterance { name: u.0.clone(), offset: u.2, pcm: std::mem::take(&mut u.1) }); }
         }
         for id in quiet {
             if let Some(u) = self.users.get_mut(id) {
@@ -211,13 +218,16 @@ fn finish(s: Session, output_path: Option<&str>) -> Stopped {
 }
 
 /// Fire-and-forget POST of one utterance to the engine's live transcriber.
-pub fn send_live(http: &reqwest::Client, u: Utterance) {
-    if u.pcm.len() < (RATE as usize) / 3 { return; } // <0.33 s: coughs, clicks
+pub fn send_live(http: &reqwest::Client, u: Utterance) { send_live_at(http, u, RATE, "discord") }
+
+/// Same, for any sample rate and source (the UI shows each source's lines on its own page). Callable from any thread.
+pub fn send_live_at(http: &reqwest::Client, u: Utterance, rate: u32, source: &str) {
+    if u.pcm.len() < (rate as usize) / 3 { return; } // <0.33 s: coughs, clicks
     let mut bytes = Vec::with_capacity(u.pcm.len() * 2);
     for x in &u.pcm { bytes.extend_from_slice(&x.to_le_bytes()); }
-    let url = format!("{}?rate={RATE}&offset={:.2}&name={}", Engine::url("/live"), u.offset, urlencode(&u.name));
+    let url = format!("{}?rate={rate}&offset={:.2}&name={}&source={source}", Engine::url("/live"), u.offset, urlencode(&u.name));
     let http = http.clone();
-    tokio::spawn(async move { let _ = http.post(url).body(bytes).send().await; });
+    tauri::async_runtime::spawn(async move { let _ = http.post(url).body(bytes).send().await; });
 }
 
 fn urlencode(s: &str) -> String {

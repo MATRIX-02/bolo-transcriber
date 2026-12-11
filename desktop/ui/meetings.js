@@ -52,10 +52,11 @@ function renderPeople(d, o) {
   const box = $("#people"); box.innerHTML = "";
   (d.people || []).forEach(p => { const e = el("div", "person" + ((d.speaking || []).includes(p.id) ? " talking" : ""));
     e.style.setProperty("--c", color(p.name)); e.append(el("i"), el("span", null, p.name)); box.append(e); });
-  $("#liveMeta").textContent = o.recording ? `Recording ${clock(o.elapsed)}${d.channel ? " · #" + d.channel : ""}` : d.channel ? "Starts when OBS records" : "";
+  $("#liveMeta").textContent = o.recording ? `Recording ${clock(o.elapsed)}${d.channel ? " · #" + d.channel : ""}` : d.channel ? "Live - OBS not recording" : "";
 }
 let liveCount = 0;
 on("live", ev => {
+  if (ev.source && ev.source !== "discord") return;
   const box = $("#liveLines"); if (!liveCount) box.innerHTML = ""; liveCount++;
   const scroller = box.parentElement, stick = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
   const last = box.lastElementChild, cont = last && last._spk === ev.speaker;

@@ -19,6 +19,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "Starting…", false, None::<&str>)?;
     let session = MenuItem::with_id(app, "session", "Start Discord session", true, None::<&str>)?;
     let discord = MenuItem::with_id(app, "discord", "Leave voice channel", false, None::<&str>)?;
+    let rec = MenuItem::with_id(app, "recorder", "Record a call (Any app)", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[
         &status,
         &PredefinedMenuItem::separator(app)?,
@@ -27,10 +28,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         &PredefinedMenuItem::separator(app)?,
         &session,
         &discord,
+        &rec,
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
     ])?;
-    app.manage(TrayMenu(status, session, discord));
+    app.manage(TrayMenu(status, session, discord, rec));
     TrayIconBuilder::with_id(ID)
         .icon(app.default_window_icon().unwrap().clone())
         .tooltip("Bolo")
@@ -41,6 +43,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "library" => show(app, Some("library")),
             "session" => crate::toggle_session(app),
             "discord" => crate::toggle_discord(app),
+            "recorder" => crate::toggle_recorder(app),
             "quit" => { app.state::<crate::App>().engine.kill(); app.exit(0); }
             _ => {}
         })
@@ -53,9 +56,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-struct TrayMenu(MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>);
+struct TrayMenu(MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>);
 
 pub fn summary(s: &Status) -> String {
+    if s.recorder.state == "recording" {
+        let t = s.recorder.elapsed as u64;
+        return format!("● Recording call {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
+    }
     if s.obs.recording {
         let t = s.obs.elapsed as u64;
         let who = if s.discord.channel.is_some() { format!(" · {} tracks", s.discord.tracks) } else { " · bot not in voice!".into() };
@@ -83,6 +90,8 @@ pub fn refresh(app: &AppHandle, s: &Status) {
         let _ = m.1.set_enabled(s.discord_module || s.session);
         let _ = m.2.set_text(if s.discord.paused { "Rejoin voice channel" } else { "Leave voice channel" });
         let _ = m.2.set_enabled(s.session && s.discord.state == "online");
+        let _ = m.3.set_text(match s.recorder.state.as_str() { "recording" => "Stop call recording", "saving" => "Saving call recording…", _ => "Record a call (Any app)" });
+        let _ = m.3.set_enabled(s.recorder.state != "saving");
     }
     if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(format!("Bolo - {text}"))); }
 }

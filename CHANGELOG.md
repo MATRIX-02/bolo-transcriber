@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Meetings · Any app**: record any call (Zoom, Meet, Teams, a browser call…). Your microphone and your computer's sound are recorded as two tracks on one clock, with level meters and a live transcript. On Stop, `Meeting <date>.wav` plus its tracks are saved (default `Videos\Bolo`) and transcribed automatically: your lines are always labelled with your name, and with Identify speakers on, the other side is split by voice when it has at least 30 seconds of speech. Start/stop it from the page or the tray.
+
+### Fixed
+- Pages no longer float in the middle of very wide or full-screen windows; they line up with the top bar.
+
 ## [2.1.0] - 2026-12-11
 
 ### Fixed

@@ -133,8 +133,33 @@
 <!-- ================= MEETINGS · ANY APP ================= -->
 <section class="page" id="recorder" hidden>
   <div class="titlebar"><h1>Meetings · Any app</h1><button class="help" data-help="recorder">?</button></div>
-  <div class="card"><h2>Coming in the next update</h2>
-    <p class="meta">Records your microphone ("You") and your computer's sound ("Others") as two separate tracks, for Zoom, Google Meet, Teams or any call, so the transcript knows exactly which lines are yours. It isn't built yet: this page will light up when it is.</p></div>
+  <div class="card sessioncard">
+    <div class="sessionmain"><div><h2 id="rTitle">Not recording</h2><div class="meta" id="rSub">Records your microphone and everything your computer plays, as two tracks. Works with Zoom, Meet, Teams, Discord, a browser call - any app.</div></div>
+      <button class="primary big" id="rBtn">Start recording</button></div>
+  </div>
+  <div class="cards3 recsides">
+    <div class="card stat side" id="rYou"><div class="k">You · microphone</div><div class="v" id="rYouName">—</div><div class="meter"><i id="rYouLvl"></i></div><div class="s" id="rMic"></div></div>
+    <div class="card stat side" id="rOthers"><div class="k">Others · computer sound</div><div class="v" id="rOthersName">—</div><div class="meter"><i id="rOthersLvl"></i></div><div class="s" id="rSpk"></div></div>
+    <div class="card stat"><div class="k">Saving to</div><div class="v" id="rFile">—</div><div class="s"><a href="#" id="rOpen">Open folder</a></div></div>
+  </div>
+  <p class="hint">Wear headphones: with speakers, your microphone also picks up the other people and their words can show up as yours.</p>
+  <div class="section"><h2>Live transcript</h2><span class="meta" id="rLiveMeta"></span></div>
+  <div class="card livebox"><div id="rLines"><div class="empty">Lines appear a second or two after someone finishes a sentence. The full, accurate transcript is made when you stop.</div></div></div>
+  <details class="card" id="recSetup"><summary><h2>Setup</h2><span class="hint grow">Microphone, names, where recordings go</span></summary>
+    <div class="grid">
+      <label class="field">Microphone<select id="r_mic"></select></label>
+      <label class="field"><span class="fl">Recordings folder</span><span class="row"><input id="r_folder" class="grow"><button id="r_pick">Choose…</button></span></label>
+    </div>
+    <div class="grid">
+      <label class="field">Your name in transcripts<input id="r_you" placeholder="Your name from Settings, or &quot;You&quot;"></label>
+      <label class="field">Name for the other side<input id="r_others" placeholder="Others"></label>
+    </div>
+    <div class="toggles">
+      <label class="chip"><input type="checkbox" id="r_auto"> Transcribe automatically when I stop</label>
+    </div>
+    <p class="hint">Model, language and "Identify speakers" come from the Transcribe page. With Identify speakers on, the other side is split into Speaker 1, Speaker 2… by voice.</p>
+    <div class="actions"><span class="meta" id="rSetMsg"></span><button class="primary" id="rSetSave">Save setup</button></div>
+  </details>
 </section>
 
 <!-- ================= WATCH ================= -->
@@ -272,6 +297,7 @@
 <script src="transcribe.js"></script>
 <script src="library.js"></script>
 <script src="meetings.js"></script>
+<script src="recorder.js"></script>
 <script src="watch.js"></script>
 <script src="ask.js"></script>
 <script src="study.js"></script>

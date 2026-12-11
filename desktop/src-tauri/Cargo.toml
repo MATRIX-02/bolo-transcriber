@@ -30,6 +30,8 @@ songbird = { version = "0.6.1", default-features = false, features = ["driver", 
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tracing = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+cpal = "0.18.2"
+chrono = "0.4.46"
 
 # Fast-to-build release: no link-time optimisation (the slowest step on CI), parallel codegen.
 [profile.release]

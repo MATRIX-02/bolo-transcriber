@@ -23,7 +23,7 @@ def live_worker():
                                        initial_prompt=eng["initial_prompt"] or None)
             text = " ".join(s.text.strip() for s in segs).strip()
             if text and text.lower() not in {h.lower() for h in eng["hallucinations"]}:
-                broadcast({"type": "live", "speaker": u["name"], "start": u["offset"],
+                broadcast({"type": "live", "source": u["source"], "speaker": u["name"], "start": u["offset"],
                            "end": u["offset"] + len(pcm) / 16000, "text": text})
         except Exception:
             traceback.print_exc()
@@ -34,8 +34,8 @@ def start():
 
 
 @route("POST", "/live")
-def _live(req):   # raw s16le mono PCM; ?name=&offset=&rate=
+def _live(req):   # raw s16le mono PCM; ?name=&offset=&rate=&source=discord|recorder
     pcm = req.raw()
     try: live_q.put_nowait({"pcm": pcm, "name": req.q.get("name", "?"), "offset": float(req.q.get("offset", 0)),
-                            "rate": int(req.q.get("rate", 48000))})
+                            "rate": int(req.q.get("rate", 48000)), "source": req.q.get("source", "discord")})
     except queue.Full: pass   # GPU can't keep up: drop live lines, the final transcript is unaffected

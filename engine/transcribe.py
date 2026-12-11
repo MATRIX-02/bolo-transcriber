@@ -174,14 +174,23 @@ def run_multitrack(job, folder, manifest, eng):
         audio = load_audio(os.path.join(folder, u["file"]))
         tdur = len(audio) / 16000 or 1
         kw = whisper_kw(eng, job["language"]); kw["vad_filter"] = True   # tracks are mostly silence
+        turns = None
+        # one track, several people (e.g. "Others" on a call). Needs ~30 s of speech: on less, one voice gets split.
+        if u.get("diarize") and job.get("speakers") and u.get("spoken_s", 0) >= 30:
+            update(job, status="diarizing", msg=f"Telling apart the voices in {u['name']}…")
+            try: turns = diarize(audio, eng)
+            except Exception as e: print(f"diarize {u['name']} failed, keeping one label: {e}")
+            if turns and len({t[2] for t in turns}) < 2: turns = None
+            update(job, status="transcribing", msg=f"Transcribing {u['name']} ({i}/{len(users)}) on {dev}…")
         it, info = model.transcribe(audio, **kw)
         mine = []
         for s in it:
             if job.get("cancel"): raise RuntimeError("Cancelled")
             text = s.text.strip()
             if not text: continue
-            mine.append((s.start, s.end, text, u["name"]))
-            broadcast({"type": "line", "id": job["id"], "line": f"[{ts(s.start)}] {u['name']}: {text}"})
+            name = (who(s.start, s.end, turns) or u["name"]) if turns else u["name"]
+            mine.append((s.start, s.end, text, name))
+            broadcast({"type": "line", "id": job["id"], "line": f"[{ts(s.start)}] {name}: {text}"})
             el = time.time() - t0
             p = min((done + u.get("spoken_s", 1) * min(s.end / tdur, 1)) / total, 1)
             update(job, progress=p, eta=(el / p - el) if p > 0.02 else None, elapsed=el)
@@ -189,7 +198,7 @@ def run_multitrack(job, folder, manifest, eng):
         langs[info.language] = langs.get(info.language, 0) + len(mine)
         done += u.get("spoken_s", 1)
     segs.sort(key=lambda s: (s[0], s[1]))
-    spks = [u["name"] for u in users if any(s[3] == u["name"] for s in segs)]
+    spks = list(dict.fromkeys(s[3] for s in segs))
     with jobs_lock: job.update(segs=segs, lang_detected=max(langs, key=langs.get) if langs else "?")
     job.setdefault("source", manifest.get("source", "discord"))
     out = write_outputs(job)

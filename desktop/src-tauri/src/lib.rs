@@ -5,6 +5,7 @@ mod obs;
 mod recorder;
 mod settings;
 mod state;
+mod sysrec;
 mod tray;
 
 use serde_json::Value;
@@ -16,6 +17,7 @@ pub struct App {
     pub sh: state::Shared,
     pub engine: engine::Engine,
     rec: recorder::Recorder,
+    sysrec: sysrec::SysRec,
     discord: Arc<discord::Discord>,
     obs_reconnect: Arc<tokio::sync::Notify>,
     session: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>, // the OBS task of a running session
@@ -121,6 +123,39 @@ pub fn toggle_session(handle: &tauri::AppHandle) {
     }
 }
 
+/// Meetings · Any app: start/stop recording the mic + the computer's sound.
+#[tauri::command]
+async fn recorder_start(app: tauri::State<'_, App>) -> Result<(), String> {
+    let sh = app.sh.clone();
+    // opening audio devices can block for a moment: keep it off the UI thread
+    let r = tokio::task::block_in_place(|| app.sysrec.start(&sh));
+    r
+}
+
+#[tauri::command]
+fn recorder_stop(app: tauri::State<App>) { app.sysrec.stop(false); }
+
+#[tauri::command]
+fn recorder_devices() -> Value {
+    let mut v = sysrec::devices();
+    v["default_folder"] = Value::String(sysrec::default_folder().display().to_string());
+    v
+}
+
+/// Open a folder (or the folder of a file) in Explorer.
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    let p = std::path::PathBuf::from(&path);
+    let dir = if p.is_dir() { p } else { p.parent().map(|d| d.to_path_buf()).ok_or("no folder")? };
+    std::process::Command::new("explorer").arg(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn toggle_recorder(handle: &tauri::AppHandle) {
+    let app = handle.state::<App>();
+    if app.sysrec.running() { app.sysrec.stop(false); }
+    else if let Err(e) = app.sysrec.start(&app.sh) { tray::show(handle, Some("recorder")); app.sh.update(|s| s.last = Some(e)); }
+}
+
 #[tauri::command]
 fn get_modules(app: tauri::State<App>) -> Value { modules::get(&app.sh) }
 
@@ -131,6 +166,7 @@ async fn set_module(handle: tauri::AppHandle, module: String, patch: Value) -> R
     let on = m["discord"]["enabled"].as_bool().unwrap_or(false);
     app.sh.update(|s| s.discord_module = on);
     if module == "discord" && !on && app.sh.status().session { session_stop(handle.clone()).await; }
+    if module == "recorder" && !m["recorder"]["enabled"].as_bool().unwrap_or(false) { app.sysrec.stop(false); }
     let _ = tauri::Emitter::emit(&handle, "modules", &m);
     Ok(m)
 }
@@ -195,7 +231,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps])
+        .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps, recorder_start, recorder_stop, recorder_devices, open_folder])
         .setup(|a| {
             let handle = a.handle().clone();
             let sh = state::Shared::new(handle.clone(), state::find_dirs());
@@ -204,6 +240,7 @@ pub fn run() {
                 sh: sh.clone(),
                 engine: engine::Engine::default(),
                 rec: recorder::Recorder::default(),
+                sysrec: sysrec::SysRec::default(),
                 discord: Arc::new(discord::Discord::default()),
                 obs_reconnect: Arc::new(tokio::sync::Notify::new()),
                 session: Default::default(),
@@ -234,6 +271,7 @@ pub fn run() {
                     app.engine.kill();
                     // recording in progress: close tracks so nothing is lost
                     let _ = app.rec.stop(None);
+                    app.sysrec.stop(true);
                     w.app_handle().exit(0);
                 }
             }

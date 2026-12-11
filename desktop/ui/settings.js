@@ -23,7 +23,7 @@ $("#restartEngine").onclick = () => { if (confirm("Restart the engine? Transcrip
 // ---------------- modules ----------------
 const MODINFO = {
   discord: ["Meetings · Discord", "Records each person in a Discord voice channel on their own track while OBS records, for exact names. Connects only when you start a session.", "discord"],
-  recorder: ["Meetings · Any app", "Your mic and your computer's sound as separate tracks for Zoom, Meet, Teams… (coming in the next update).", "recorder", true],
+  recorder: ["Meetings · Any app", "Record any call (Zoom, Meet, Teams…): your mic and your computer's sound as separate tracks, with a live transcript.", "recorder"],
   watch: ["Watch folders", "Automatically transcribes new videos and audio that appear in chosen folders.", "watch"],
   urlimport: ["Transcribe from links", "Paste a YouTube (or 1000+ other sites) link on the Transcribe page.", "urlimport"],
   ask: ["Ask your library", "Ask questions across every transcript; answers link to the exact moment. Needs an AI provider.", "ask"],
@@ -38,6 +38,7 @@ function renderModules() {
     info.append(h, el("div", "meta", desc));
     const sw = el("label", "switch"), i = el("input"); i.type = "checkbox"; i.checked = !!MODULES[id]?.enabled; sw.append(i, el("i"));
     i.onchange = async () => {
+      if (!i.checked && id === "recorder" && status.recorder?.state === "recording" && !confirm("A call is being recorded. Turning the module off stops and saves it. Continue?")) { i.checked = true; return; }
       if (!i.checked && id === "discord" && status.session && !confirm("A Discord session is running. Turning the module off ends it. Continue?")) { i.checked = true; return; }
       await setModule(id, { enabled: i.checked });
       if (id === "watch" && i.checked) toast("Watch folders is on - add folders on its page");

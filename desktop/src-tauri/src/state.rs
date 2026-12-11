@@ -41,11 +41,27 @@ pub struct DiscordStatus {
     pub detail: Option<String>,
 }
 
+/// Meetings · Any app (mic + computer sound).
+#[derive(Clone, Serialize, Default, PartialEq)]
+pub struct RecorderStatus {
+    pub state: String, // off | recording | saving
+    pub elapsed: f64,
+    pub mic: String,
+    pub speaker: String,
+    pub you: f32,    // input levels 0..1
+    pub others: f32,
+    pub you_talking: bool,
+    pub others_talking: bool,
+    pub file: Option<String>,
+    pub error: Option<String>,
+}
+
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct Status {
     pub engine: EngineStatus,
     pub obs: ObsStatus,
     pub discord: DiscordStatus,
+    pub recorder: RecorderStatus,
     pub last: Option<String>,
     /// Discord + OBS meeting session running (Start session). Nothing connects outside a session.
     pub session: bool,
@@ -70,6 +86,7 @@ impl Shared {
         s.engine.port = 8765;
         s.obs.state = "off".into();
         s.discord.state = "off".into();
+        s.recorder.state = "off".into();
         let _ = std::fs::create_dir_all(&root);
         Self { app, root, code, status: Arc::new(Mutex::new(s)) }
     }
