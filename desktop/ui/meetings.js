@@ -58,7 +58,8 @@ let liveCount = 0;
 on("live", ev => {
   const box = $("#liveLines"); if (!liveCount) box.innerHTML = ""; liveCount++;
   const scroller = box.parentElement, stick = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
-  const r = el("div", "lline"); r.append(el("span", "t", clock(ev.start)), chip(ev.speaker), el("span", null, ev.text)); box.append(r);
+  const last = box.lastElementChild, cont = last && last._spk === ev.speaker;
+  const r = el("div", "lline" + (cont ? " cont" : "")); r._spk = ev.speaker; r.append(el("span", "t", clock(ev.start)), chip(ev.speaker), el("span", null, ev.text)); box.append(r);
   if (stick) scroller.scrollTop = scroller.scrollHeight;
   if (page !== "discord") $("#liveBadge").hidden = false;
 });

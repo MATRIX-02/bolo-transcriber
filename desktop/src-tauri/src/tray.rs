@@ -22,7 +22,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[
         &status,
         &PredefinedMenuItem::separator(app)?,
-        &MenuItem::with_id(app, "open", "Open Transcriber", true, None::<&str>)?,
+        &MenuItem::with_id(app, "open", "Open Bolo", true, None::<&str>)?,
         &MenuItem::with_id(app, "library", "Library", true, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
         &session,
@@ -33,7 +33,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayMenu(status, session, discord));
     TrayIconBuilder::with_id(ID)
         .icon(app.default_window_icon().unwrap().clone())
-        .tooltip("Transcriber")
+        .tooltip("Bolo")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id.as_ref() {
@@ -84,5 +84,5 @@ pub fn refresh(app: &AppHandle, s: &Status) {
         let _ = m.2.set_text(if s.discord.paused { "Rejoin voice channel" } else { "Leave voice channel" });
         let _ = m.2.set_enabled(s.session && s.discord.state == "online");
     }
-    if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(format!("Transcriber - {text}"))); }
+    if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(format!("Bolo - {text}"))); }
 }

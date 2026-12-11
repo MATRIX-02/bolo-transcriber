@@ -29,3 +29,12 @@ desktop/src-tauri/gen/
 .idea/
 Thumbs.db
 .DS_Store
+
+# --- design tooling (installed skills, impeccable working files) ---
+.agents/
+.claude/
+skills-lock.json
+.impeccable/mocks/
+.impeccable/decision/
+.impeccable/review/
+.impeccable/live/

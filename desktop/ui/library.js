@@ -95,11 +95,11 @@ function renderSpeakers() {
 }
 function renderSegs() {
   const q = $("#vSearch").value.trim().toLowerCase(), box = $("#vLines"); box.innerHTML = "";
-  let n = 0;
+  let n = 0, prev = null;
   V.segs.forEach((s, i) => {
     if (q && !s.text.toLowerCase().includes(q) && !(shown(s.speaker) || "").toLowerCase().includes(q)) return;
     n++;
-    const r = el("div", "seg" + (s.edited ? " edited" : "")); r.dataset.i = i;
+    const r = el("div", "seg" + (s.edited ? " edited" : "") + (!q && s.speaker && s.speaker === prev ? " cont" : "")); r.dataset.i = i; prev = s.speaker;
     const t = el("span", "t", clock(s.start)); t.onclick = () => seek(s.start);
     const c = chip(shown(s.speaker)); c.style.setProperty("--c", color(s.speaker));
     c.title = "Click to move this line to the next speaker"; c.onclick = () => reassign(i);

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Transcriber",
+  "productName": "Bolo",
   "version": "2.0.0",
   "identifier": "local.transcriber.desktop",
   "build": {
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Transcriber",
+        "title": "Bolo",
         "width": 1180,
         "height": 800,
         "minWidth": 860,

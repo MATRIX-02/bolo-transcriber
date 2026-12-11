@@ -1,13 +1,14 @@
-# Transcriber
+# Bolo
 
+*Formerly Transcriber.* 
 A desktop app for local Whisper transcription. Every page in the app has a **?** button with step-by-step help.
 **About** shows what works on this computer.
 
 ## Install
 
 1. Install **Python 3.12** from python.org (tick "Add python.exe to PATH").
-2. Download `Transcriber_x.y.z_x64-setup.exe` from the [latest release](../../releases/latest) and run it. No admin rights are needed; it installs to `%LOCALAPPDATA%\Transcriber`.
-3. Open Transcriber, go to **About**, and click **Install engine requirements**. That installs Whisper, speaker ID and the GPU libraries from `requirements.txt` (a few GB, one time only).
+2. Download `Bolo_x.y.z_x64-setup.exe` from the [latest release](../../releases/latest) and run it. No admin rights are needed; it installs to `%LOCALAPPDATA%\Bolo`.
+3. Open Bolo, go to **About**, and click **Install engine requirements**. That installs Whisper, speaker ID and the GPU libraries from `requirements.txt` (a few GB, one time only).
 4. NVIDIA GPU: install a recent driver. Without one, everything runs on the CPU (slower).
 
 ## What's in it
@@ -52,7 +53,7 @@ Uninstalling leaves this folder in place.
 - Desktop: `desktop/src-tauri` (Rust/Tauri: window, tray, OBS, Discord voice) and `desktop/ui` (one JS file per page;
   help topics are in `help.js`).
 - Dev run: `cd desktop\src-tauri && cargo build`, then `target\debug\transcriber.exe`. In development the checkout folder is both the code and the data folder. CMake from the VS Build Tools must be on PATH (for libopus).
-- Installer: `cd desktop && npm ci && npx tauri build`, which writes `desktop\src-tauri\target\release\bundle\nsis\Transcriber_<version>_x64-setup.exe`.
+- Installer: `cd desktop && npm ci && npx tauri build`, which writes `desktop\src-tauri\target\release\bundle\nsis\Bolo_<version>_x64-setup.exe`.
 
 ## Releasing
 

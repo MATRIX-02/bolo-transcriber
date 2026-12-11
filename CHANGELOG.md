@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Changed
+- **New name and look: Bolo** (formerly Transcriber). New "Screenplay" design on every screen:
+  - a top bar instead of the sidebar;
+  - transcripts set like script dialogue, with speaker cues in revision-page colours, timecodes in the margin, and the cue dropped while the same person keeps talking;
+  - a graphite dark mode and a script-paper light mode;
+  - a new logo and app icon.
+- The Transcribe page is now two columns (inputs beside jobs). Edited transcript lines are marked with a revision asterisk.
+- The installer is now `Bolo_<version>_x64-setup.exe` and installs to `%LOCALAPPDATA%\Bolo`. Settings and library stay in `%APPDATA%\Transcriber`.
 - UI polish: instant press feedback, smooth hover and focus states, page and toast transitions, translucent help panel, Windows 11 optical type (Segoe UI Variable), visible keyboard focus.
 - Progress bars animate with `transform` instead of `width` (no layout work while transcribing).
 - Respects the system's reduced-motion, reduced-transparency and high-contrast settings.
