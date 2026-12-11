@@ -17,7 +17,8 @@ pub struct App {
     pub sh: state::Shared,
     pub engine: engine::Engine,
     rec: recorder::Recorder,
-    sysrec: sysrec::SysRec,
+    sysrec: Arc<sysrec::SysRec>,
+    call_session: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>, // OBS task of an Any app session
     discord: Arc<discord::Discord>,
     obs_reconnect: Arc<tokio::sync::Notify>,
     session: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>, // the OBS task of a running session
@@ -48,7 +49,8 @@ async fn save_settings(handle: tauri::AppHandle, app: tauri::State<'_, App>, set
         tokio::spawn(async move { d.restart(sh, rec).await });
     }
     let obs_keys = |v: &Value| (v["obs_password"].clone(), v["agent"]["obs_host"].clone(), v["agent"]["obs_port"].clone());
-    if in_session && obs_keys(&before) != obs_keys(&settings) { app.obs_reconnect.notify_waiters(); }
+    let call_session = app.call_session.lock().unwrap().is_some();
+    if (in_session || call_session) && obs_keys(&before) != obs_keys(&settings) { app.obs_reconnect.notify_waiters(); }
     if before["python"] != settings["python"] { app.engine.kill(); }
     Ok(())
 }
@@ -78,6 +80,9 @@ pub fn session_start(handle: &tauri::AppHandle) -> Result<(), String> {
     if !modules::flag(&app.sh, "discord", "enabled") {
         return Err("Turn on the Discord meetings module first (Settings → Modules)".into());
     }
+    if app.sysrec.running() {
+        return Err("A Meetings · Any app recording is running - stop it first (both use OBS and the audio devices)".into());
+    }
     let mut slot = app.session.lock().unwrap();
     if slot.is_some() { return Ok(()); }
     let (sh, rec, disc, notify) = (app.sh.clone(), app.rec.clone(), app.discord.clone(), app.obs_reconnect.clone());
@@ -87,7 +92,7 @@ pub fn session_start(handle: &tauri::AppHandle) -> Result<(), String> {
         s.discord = Default::default(); s.discord.state = "offline".into(); s.discord.detail = Some("Logging in…".into());
         s.last = Some("Session started - waiting for OBS and Discord".into());
     });
-    *slot = Some(tauri::async_runtime::spawn(obs::run(sh.clone(), rec.clone(), notify)));
+    *slot = Some(tauri::async_runtime::spawn(obs::run(sh.clone(), obs::Sink::Discord(rec.clone()), notify)));
     tauri::async_runtime::spawn(async move { disc.restart(sh, rec).await });
     Ok(())
 }
@@ -123,17 +128,43 @@ pub fn toggle_session(handle: &tauri::AppHandle) {
     }
 }
 
-/// Meetings · Any app: start/stop recording the mic + the computer's sound.
-#[tauri::command]
-async fn recorder_start(app: tauri::State<'_, App>) -> Result<(), String> {
-    let sh = app.sh.clone();
-    // opening audio devices can block for a moment: keep it off the UI thread
-    let r = tokio::task::block_in_place(|| app.sysrec.start(&sh));
-    r
+/// Meetings · Any app. With OBS (default): a session - OBS connects, mic + computer sound are captured with a
+/// live transcript, and files are written while OBS records. Audio only: records straight away until Stop.
+pub fn recorder_start_inner(handle: &tauri::AppHandle) -> Result<(), String> {
+    let app = handle.state::<App>();
+    if app.sh.status().session {
+        return Err("A Discord session is running - end it first (both use OBS and the audio devices)".into());
+    }
+    let use_obs = modules::get(&app.sh)["recorder"]["use_obs"].as_bool().unwrap_or(true);
+    app.sysrec.open(&app.sh, use_obs)?;
+    if use_obs {
+        let mut slot = app.call_session.lock().unwrap();
+        if slot.is_none() {
+            app.sh.update(|s| { s.obs = Default::default(); s.obs.state = "connecting".into(); s.last = Some("Session started - waiting for OBS".into()); });
+            *slot = Some(tauri::async_runtime::spawn(obs::run(app.sh.clone(), obs::Sink::Call(app.sysrec.clone()), app.obs_reconnect.clone())));
+        }
+    }
+    Ok(())
+}
+
+/// End the Any app session / recording. A recording in progress is saved.
+pub fn recorder_stop_inner(handle: &tauri::AppHandle, wait: bool) {
+    let app = handle.state::<App>();
+    let task = app.call_session.lock().unwrap().take();
+    let had_obs = task.is_some();
+    if let Some(t) = task { t.abort(); }
+    app.sysrec.close(wait);
+    if had_obs { app.sh.update(|s| { s.obs = Default::default(); s.obs.state = "off".into(); }); }
 }
 
 #[tauri::command]
-fn recorder_stop(app: tauri::State<App>) { app.sysrec.stop(false); }
+async fn recorder_start(handle: tauri::AppHandle) -> Result<(), String> {
+    // opening audio devices can block for a moment: keep it off the UI thread
+    tokio::task::block_in_place(|| recorder_start_inner(&handle))
+}
+
+#[tauri::command]
+fn recorder_stop(handle: tauri::AppHandle) { recorder_stop_inner(&handle, false); }
 
 #[tauri::command]
 fn recorder_devices() -> Value {
@@ -152,8 +183,8 @@ fn open_folder(path: String) -> Result<(), String> {
 
 pub fn toggle_recorder(handle: &tauri::AppHandle) {
     let app = handle.state::<App>();
-    if app.sysrec.running() { app.sysrec.stop(false); }
-    else if let Err(e) = app.sysrec.start(&app.sh) { tray::show(handle, Some("recorder")); app.sh.update(|s| s.last = Some(e)); }
+    if app.sysrec.running() { recorder_stop_inner(handle, false); }
+    else if let Err(e) = recorder_start_inner(handle) { tray::show(handle, Some("recorder")); app.sh.update(|s| s.last = Some(e)); }
 }
 
 #[tauri::command]
@@ -166,7 +197,7 @@ async fn set_module(handle: tauri::AppHandle, module: String, patch: Value) -> R
     let on = m["discord"]["enabled"].as_bool().unwrap_or(false);
     app.sh.update(|s| s.discord_module = on);
     if module == "discord" && !on && app.sh.status().session { session_stop(handle.clone()).await; }
-    if module == "recorder" && !m["recorder"]["enabled"].as_bool().unwrap_or(false) { app.sysrec.stop(false); }
+    if module == "recorder" && !m["recorder"]["enabled"].as_bool().unwrap_or(false) { recorder_stop_inner(&handle, false); }
     let _ = tauri::Emitter::emit(&handle, "modules", &m);
     Ok(m)
 }
@@ -240,7 +271,8 @@ pub fn run() {
                 sh: sh.clone(),
                 engine: engine::Engine::default(),
                 rec: recorder::Recorder::default(),
-                sysrec: sysrec::SysRec::default(),
+                sysrec: Default::default(),
+                call_session: Default::default(),
                 discord: Arc::new(discord::Discord::default()),
                 obs_reconnect: Arc::new(tokio::sync::Notify::new()),
                 session: Default::default(),
@@ -271,7 +303,7 @@ pub fn run() {
                     app.engine.kill();
                     // recording in progress: close tracks so nothing is lost
                     let _ = app.rec.stop(None);
-                    app.sysrec.stop(true);
+                    recorder_stop_inner(w.app_handle(), true);
                     w.app_handle().exit(0);
                 }
             }

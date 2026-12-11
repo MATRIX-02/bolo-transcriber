@@ -63,6 +63,9 @@ pub fn summary(s: &Status) -> String {
         let t = s.recorder.elapsed as u64;
         return format!("● Recording call {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
     }
+    if s.recorder.session {
+        return if s.obs.state == "connected" { "Call session · waiting for OBS to record".into() } else { "Call session · OBS offline".into() };
+    }
     if s.obs.recording {
         let t = s.obs.elapsed as u64;
         let who = if s.discord.channel.is_some() { format!(" · {} tracks", s.discord.tracks) } else { " · bot not in voice!".into() };
@@ -90,7 +93,12 @@ pub fn refresh(app: &AppHandle, s: &Status) {
         let _ = m.1.set_enabled(s.discord_module || s.session);
         let _ = m.2.set_text(if s.discord.paused { "Rejoin voice channel" } else { "Leave voice channel" });
         let _ = m.2.set_enabled(s.session && s.discord.state == "online");
-        let _ = m.3.set_text(match s.recorder.state.as_str() { "recording" => "Stop call recording", "saving" => "Saving call recording…", _ => "Record a call (Any app)" });
+        let _ = m.3.set_text(match s.recorder.state.as_str() {
+            "off" | "" => "Record a call (Any app)",
+            "saving" => "Saving call recording…",
+            _ if s.recorder.session => "End call session",
+            _ => "Stop call recording",
+        });
         let _ = m.3.set_enabled(s.recorder.state != "saving");
     }
     if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(format!("Bolo - {text}"))); }

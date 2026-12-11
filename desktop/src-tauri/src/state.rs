@@ -44,7 +44,9 @@ pub struct DiscordStatus {
 /// Meetings · Any app (mic + computer sound).
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct RecorderStatus {
-    pub state: String, // off | recording | saving
+    pub state: String, // off | live (capturing, nothing written) | recording | paused | saving
+    /// Started as a session: OBS recording decides when files are written.
+    pub session: bool,
     pub elapsed: f64,
     pub mic: String,
     pub speaker: String,

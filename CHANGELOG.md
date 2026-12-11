@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
-- **Meetings · Any app**: record any call (Zoom, Meet, Teams, a browser call…). Your microphone and your computer's sound are recorded as two tracks on one clock, with level meters and a live transcript. On Stop, `Meeting <date>.wav` plus its tracks are saved (default `Videos\Bolo`) and transcribed automatically: your lines are always labelled with your name, and with Identify speakers on, the other side is split by voice when it has at least 30 seconds of speech. Start/stop it from the page or the tray.
+- **Meetings · Any app**: record any call (Zoom, Meet, Teams, a browser call…) the same way as the Discord module. **Start session** connects to OBS and starts a live transcript of your microphone ("You") and everything your computer plays ("Others"). While OBS records the screen, both sides are saved as separate tracks on the video's timeline. When OBS stops, they go next to the video as `<video>.tracks` and the video is transcribed: your lines always carry your name, and with Identify speakers on, the other side is split by voice once it has 30 seconds of speech. Setup has an audio-only mode without OBS, a microphone picker and names. Start or stop it from the page or the tray.
 
 ### Fixed
 - Pages no longer float in the middle of very wide or full-screen windows; they line up with the top bar.

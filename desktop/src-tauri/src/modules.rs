@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 fn defaults() -> Value {
     json!({
         "discord": {"enabled": false, "autostart": false},
-        "recorder": {"enabled": false, "mic": "", "folder": "", "you_name": "", "others_name": "", "auto_transcribe": true},
+        "recorder": {"enabled": false, "mic": "", "folder": "", "you_name": "", "others_name": "", "auto_transcribe": true, "use_obs": true},
         "watch": {"enabled": false, "active": true},
         "ask": {"enabled": false},
         "study": {"enabled": false},

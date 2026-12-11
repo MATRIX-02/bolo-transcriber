@@ -1,6 +1,8 @@
-//! OBS via obs-websocket: recording start/pause/stop drives the per-speaker recorder.
+//! OBS via obs-websocket: recording start/pause/stop drives the meeting recorder of the running session
+//! (Discord per-speaker tracks, or Any app mic + computer sound).
 use crate::engine::Engine;
 use crate::recorder::Recorder;
+use crate::sysrec::SysRec;
 use crate::settings;
 use crate::state::Shared;
 use futures_util::StreamExt;
@@ -9,7 +11,20 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::time::Duration;
 
-pub async fn run(sh: Shared, rec: Recorder, reconnect: std::sync::Arc<tokio::sync::Notify>) {
+/// What OBS recording drives.
+#[derive(Clone)]
+pub enum Sink {
+    Discord(Recorder),
+    Call(std::sync::Arc<SysRec>),
+}
+
+impl Sink {
+    fn active(&self) -> bool { match self { Sink::Discord(r) => r.active(), Sink::Call(c) => c.writing() } }
+    fn pause(&self, on: bool) { match self { Sink::Discord(r) => r.pause(on), Sink::Call(c) => c.pause(on) } }
+    fn elapsed(&self) -> f64 { match self { Sink::Discord(r) => r.elapsed(), Sink::Call(c) => c.elapsed() } }
+}
+
+pub async fn run(sh: Shared, rec: Sink, reconnect: std::sync::Arc<tokio::sync::Notify>) {
     loop {
         let agent = settings::agent(&sh);
         let host = agent.get("obs_host").and_then(|v| v.as_str()).unwrap_or("localhost").to_string();
@@ -39,7 +54,7 @@ pub async fn run(sh: Shared, rec: Recorder, reconnect: std::sync::Arc<tokio::syn
     }
 }
 
-async fn session(sh: &Shared, rec: &Recorder, client: &obws::Client, reconnect: &tokio::sync::Notify) {
+async fn session(sh: &Shared, rec: &Sink, client: &obws::Client, reconnect: &tokio::sync::Notify) {
     let Ok(events) = client.events() else { return };
     tokio::pin!(events);
     let record_dir = || async { client.config().record_directory().await.ok().map(PathBuf::from) };
@@ -75,7 +90,18 @@ async fn session(sh: &Shared, rec: &Recorder, client: &obws::Client, reconnect: 
     }
 }
 
-fn start(sh: &Shared, rec: &Recorder, dir: Option<PathBuf>, already_ms: f64) {
+fn start(sh: &Shared, sink: &Sink, dir: Option<PathBuf>, already_ms: f64) {
+    let rec = match sink {
+        Sink::Discord(r) => r,
+        Sink::Call(c) => {
+            c.begin(dir.filter(|d| d.is_dir()).unwrap_or_else(|| crate::sysrec::folder(sh)), already_ms);
+            sh.update(|s| {
+                s.obs.recording = true; s.obs.paused = false; s.obs.elapsed = already_ms / 1000.0;
+                s.last = Some("Recording - your mic and the computer's sound, next to the OBS video".into());
+            });
+            return;
+        }
+    };
     let base = dir.filter(|d| d.is_dir()).unwrap_or_else(|| sh.file("sessions"));
     match rec.start(&base, already_ms) {
         Ok(_) => {
@@ -91,8 +117,12 @@ fn start(sh: &Shared, rec: &Recorder, dir: Option<PathBuf>, already_ms: f64) {
     }
 }
 
-async fn stop(sh: &Shared, rec: &Recorder, path: Option<String>) {
+async fn stop(sh: &Shared, sink: &Sink, path: Option<String>) {
     sh.update(|s| { s.obs.recording = false; s.obs.paused = false; s.obs.elapsed = 0.0; });
+    let rec = match sink {
+        Sink::Discord(r) => r,
+        Sink::Call(c) => { c.end(path); return; }
+    };
     let Some(done) = rec.stop(path.as_deref()) else { return };
     let Some(path) = path else {
         sh.update(|s| s.last = Some(format!("OBS gave no file path; tracks kept in {}", done.dir.display())));
