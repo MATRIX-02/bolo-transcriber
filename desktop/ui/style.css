@@ -336,3 +336,9 @@ button:active:not(:disabled){transform:scale(.96)}
 
 .navfoot{padding:0 0 0 16px}
 .vright{height:calc(100vh - 200px)}
+/* --- wide windows: align pages to the top bar instead of centring them --- */
+.nav{padding:0 28px}
+main{padding:26px 28px 48px}
+.page{max-width:none;margin:0}
+#ai,#settings,#about,#ask,#study,#recorder{max-width:1120px}
+#transcribe:not([hidden]){grid-template-columns:minmax(380px,460px) minmax(0,1fr)}
