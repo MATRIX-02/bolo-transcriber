@@ -80,7 +80,7 @@ function jobCard(j) {
   $(".name", c).textContent = j.name; $(".pill", c).textContent = STATUS_LABEL[j.status] || j.status;
   const n = Object.keys(cards).length; $("#jobCount").textContent = n + " job" + (n > 1 ? "s" : "");
   $(".pct", c).textContent = j.status === "queued" ? "" : Math.round((j.progress || 0) * 100) + "%";
-  $(".bar>i", c).style.width = (j.progress || 0) * 100 + "%";
+  $(".bar>i", c).style.transform = `scaleX(${j.progress || 0})`;
   $(".msg", c).textContent = j.msg || "";
   $(".time", c).textContent = j.status === "transcribing" ? `${fmtDur(j.elapsed)} elapsed · ~${fmtDur(j.eta)} left ·` : j.status === "done" && j.elapsed ? `took ${fmtDur(j.elapsed)} ·` : "";
   const act = $(".act", c); act.innerHTML = "";

@@ -9,7 +9,10 @@ const fmtDur = s => s == null ? "—" : (s >= 3600 ? Math.floor(s / 3600) + "h "
 const clock = t => { t = Math.max(0, t || 0); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60);
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0"); };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-function toast(msg, ms = 2400) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, ms); }
+function toast(msg, ms = 2400) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("out"); t.hidden = false; clearTimeout(t._h); clearTimeout(t._o);
+  t._h = setTimeout(() => { t.classList.add("out"); t._o = setTimeout(() => t.hidden = true, 180); }, ms);
+}
 const colorCache = {};
 function color(name) {
   if (!name) return "var(--mute)";

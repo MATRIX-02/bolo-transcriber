@@ -140,7 +140,7 @@ async function loadModelPage() {
     if (x.name === m.live) n.append(el("span", "tag", "live"));
     info.append(n, el("div", "meta", `${x.size_mb ? (x.size_mb >= 1000 ? (x.size_mb / 1000).toFixed(1) + " GB" : x.size_mb + " MB") : ""} · ${x.note}`));
     const dl = x.download;
-    if (dl?.status === "downloading") { const bar = el("div", "bar"); const i = el("i"); i.style.width = (dl.progress * 100) + "%"; bar.append(i);
+    if (dl?.status === "downloading") { const bar = el("div", "bar"); const i = el("i"); i.style.transform = `scaleX(${dl.progress || 0})`; bar.append(i);
       info.append(bar); info.append(el("div", "meta", `Downloading ${Math.round(dl.progress * 100)}%…`)); }
     if (dl?.status === "error") info.append(el("div", "err", "Download failed: " + dl.error));
     r.append(info);
