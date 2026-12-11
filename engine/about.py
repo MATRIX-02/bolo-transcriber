@@ -3,7 +3,7 @@ import os, sys, shutil, platform, importlib.metadata as md
 from . import config
 from .server import route, HttpError
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 
 def _ver(pkg):

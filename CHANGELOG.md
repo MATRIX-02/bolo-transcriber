@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-11
+
 ### Added
 - **Meetings · Any app**: record any call (Zoom, Meet, Teams, a browser call…) the same way as the Discord module. **Start session** connects to OBS and starts a live transcript of your microphone ("You") and everything your computer plays ("Others"). While OBS records the screen, both sides are saved as separate tracks on the video's timeline. When OBS stops, they go next to the video as `<video>.tracks` and the video is transcribed: your lines always carry your name, and with Identify speakers on, the other side is split by voice once it has 30 seconds of speech. Setup has an audio-only mode without OBS, a microphone picker and names. Start or stop it from the page or the tray.
 
@@ -62,6 +64,7 @@ The desktop app: modular, any-AI, installable.
 - Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
 - Discord + OBS agent recording each speaker on their own track for exact names.
 
-[Unreleased]: ../../compare/v2.1.0...HEAD
+[Unreleased]: ../../compare/v2.2.0...HEAD
+[2.2.0]: ../../releases/tag/v2.2.0
 [2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0

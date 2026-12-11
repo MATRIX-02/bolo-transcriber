@@ -1,1 +1,1 @@
-{ "name": "transcriber-desktop", "version": "2.1.0", "private": true, "scripts": { "tauri": "tauri", "build": "tauri build" }, "devDependencies": { "@tauri-apps/cli": "2.13.0" } }
+{ "name": "transcriber-desktop", "version": "2.2.0", "private": true, "scripts": { "tauri": "tauri", "build": "tauri build" }, "devDependencies": { "@tauri-apps/cli": "2.13.0" } }
