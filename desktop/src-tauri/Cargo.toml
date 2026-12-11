@@ -31,7 +31,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tracing = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 
+# Fast-to-build release: no link-time optimisation (the slowest step on CI), parallel codegen.
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = false
+codegen-units = 16
 strip = true

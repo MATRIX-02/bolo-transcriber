@@ -1,9 +1,12 @@
 name: CI
 
+# Docs-only changes don't need a build.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", ".impeccable/**", "LICENSE"]
   pull_request:
+    paths-ignore: ["**.md", ".impeccable/**", "LICENSE"]
 
 jobs:
   engine:
@@ -16,14 +19,25 @@ jobs:
       - name: Byte-compile engine
         run: python -m py_compile app.py engine/*.py
 
+  # Builds exactly what the Release workflow builds (same command, profile and features), so the
+  # cache saved here on main lets a version tag start warm instead of compiling ~600 crates from scratch.
   desktop:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
-      - name: cargo check
-        working-directory: desktop/src-tauri
-        run: cargo check --locked
+          shared-key: desktop-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+        working-directory: desktop
+      - name: Release build (no installer)
+        working-directory: desktop
+        run: npx tauri build --no-bundle

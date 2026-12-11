@@ -42,9 +42,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Reuses the cache CI saves on main (same key), so tag builds start warm.
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: desktop/src-tauri
+          shared-key: desktop-release
+          save-if: false
 
       - run: npm ci
         working-directory: desktop
