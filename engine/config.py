@@ -2,7 +2,7 @@
 import os, json, threading, copy
 
 CODE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# Data (config, keys, library index): %APPDATA%\Transcriber when installed, the checkout folder in development.
+# Data (config, keys, library index): the user's data folder (e.g. %APPDATA%\Transcriber) when installed, the checkout folder in development.
 ROOT = os.environ.get("TRANSCRIBER_DATA") or CODE
 os.makedirs(ROOT, exist_ok=True)
 CFG =os.environ.get("TRANSCRIBER_CONFIG") or os.path.join(ROOT, "config.json")

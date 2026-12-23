@@ -33,6 +33,15 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 cpal = "0.18.2"
 chrono = "0.4.46"
 
+[target.'cfg(not(windows))'.dependencies]
+dirs = "6"
+
+# Linux: PulseAudio protocol (also spoken by PipeWire) to record the computer's sound, and a tray that talks D-Bus
+# directly instead of needing libappindicator installed.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18.2", features = ["pulseaudio"] }
+tauri = { version = "2.13", features = ["linux-ksni"] }
+
 # Fast-to-build release: no link-time optimisation (the slowest step on CI), parallel codegen.
 [profile.release]
 opt-level = 3

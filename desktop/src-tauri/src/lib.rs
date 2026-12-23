@@ -2,6 +2,7 @@ mod discord;
 mod engine;
 mod modules;
 mod obs;
+mod platform;
 mod recorder;
 mod settings;
 mod state;
@@ -173,12 +174,12 @@ fn recorder_devices() -> Value {
     v
 }
 
-/// Open a folder (or the folder of a file) in Explorer.
+/// Open a folder (or the folder of a file) in the file manager.
 #[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
     let p = std::path::PathBuf::from(&path);
     let dir = if p.is_dir() { p } else { p.parent().map(|d| d.to_path_buf()).ok_or("no folder")? };
-    std::process::Command::new("explorer").arg(dir).spawn().map(|_| ()).map_err(|e| e.to_string())
+    platform::open(dir)
 }
 
 pub fn toggle_recorder(handle: &tauri::AppHandle) {
@@ -208,36 +209,48 @@ fn restart_engine(app: tauri::State<App>) {
 }
 
 /// About → "Install engine requirements": pip install -r requirements.txt into the engine's Python (hidden),
-/// output appended to logs\engine.log, then the engine restarts.
+/// output appended to logs\engine.log, then the engine restarts. On Linux and macOS, unless Settings names a
+/// Python, that is the engine's own environment, created here first.
 #[tauri::command]
 async fn install_engine_deps(app: tauri::State<'_, App>) -> Result<String, String> {
-    let (py, req, log) = (settings::python(&app.sh), app.sh.code.join("requirements.txt"), app.sh.file("logs").join("engine.log"));
+    let (mut py, req, log) = (settings::python(&app.sh), app.sh.code.join("requirements.txt"), app.sh.file("logs").join("engine.log"));
+    let venv = platform::venv_python(&app.sh.root).filter(|_| py == platform::system_python());
+    let log_path = log.display().to_string();
     let _ = std::fs::create_dir_all(app.sh.file("logs"));
     let status = tokio::task::spawn_blocking(move || -> Result<std::process::ExitStatus, String> {
         let f = std::fs::OpenOptions::new().create(true).append(true).open(&log).map_err(|e| e.to_string())?;
-        let mut cmd = std::process::Command::new(&py);
+        let out = || f.try_clone().map_err(|e| e.to_string());
+        if let Some(v) = venv {
+            let dir = v.parent().and_then(|p| p.parent()).ok_or("bad environment path")?;
+            let made = platform::command(&py).args(["-m", "venv", "--clear"]).arg(dir).stdout(out()?).stderr(out()?).status()
+                .map_err(|e| format!("could not run Python ({py}): {e}. Install Python 3.12 first."))?;
+            if !made.success() {
+                let _ = std::fs::remove_dir_all(dir); // half-made: it would be picked up as the engine's Python
+                return Err(format!("Could not create a Python environment with {py}. On Debian and Ubuntu run: sudo apt install python3-venv"));
+            }
+            py = v.to_string_lossy().to_string();
+        }
+        let mut cmd = platform::command(&py);
         cmd.args(["-m", "pip", "install", "--upgrade", "-r"]).arg(&req)
-            .stdout(f.try_clone().map_err(|e| e.to_string())?).stderr(f);
-        #[cfg(windows)]
-        { use std::os::windows::process::CommandExt; cmd.creation_flags(0x0800_0000); }
+            .stdout(out()?).stderr(out()?);
         cmd.status().map_err(|e| format!("could not run Python ({py}): {e}. Install Python 3.12 from python.org first."))
     }).await.map_err(|e| e.to_string())??;
     app.engine.kill();
-    if status.success() { Ok("Installed - the engine is restarting".into()) } else { Err(format!("pip failed ({status}) - see logs\\engine.log")) }
+    if status.success() { Ok("Installed - the engine is restarting".into()) } else { Err(format!("pip failed ({status}) - see {log_path}")) }
 }
 
 /// Open an https link in the default browser (AI "Get a key" links, help).
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") { return Err("only https links".into()); }
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    platform::open(url)
 }
 
 #[tauri::command]
 fn open_logs(app: tauri::State<App>) {
     let dir = app.sh.file("logs");
     let _ = std::fs::create_dir_all(&dir);
-    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    let _ = platform::open(dir);
 }
 
 /// logs\app.log - voice/gateway diagnostics. Override with TRANSCRIBER_LOG (e.g. "songbird=trace").
@@ -265,7 +278,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps, recorder_start, recorder_stop, recorder_devices, open_folder])
         .setup(|a| {
             let handle = a.handle().clone();
-            let sh = state::Shared::new(handle.clone(), state::find_dirs());
+            let sh = state::Shared::new(handle.clone(), state::find_dirs(&handle));
             init_log(&sh);
             let app = App {
                 sh: sh.clone(),
@@ -277,7 +290,9 @@ pub fn run() {
                 obs_reconnect: Arc::new(tokio::sync::Notify::new()),
                 session: Default::default(),
             };
-            tray::build(&handle)?;
+            // Windows and macOS always have a tray. A Linux session may not: Bolo then runs as a plain window.
+            let tray = tray::build(&handle);
+            if let Err(e) = &tray { if cfg!(target_os = "linux") { tracing::warn!("no system tray: {e}"); } else { tray?; } }
             let eng = app.engine.clone();
             a.manage(app);
             tauri::async_runtime::spawn(eng.run(sh.clone()));
@@ -286,8 +301,8 @@ pub fn run() {
             if modules::flag(&sh, "discord", "enabled") && modules::flag(&sh, "discord", "autostart") {
                 let _ = session_start(&handle);
             }
-            // started by Windows at login: stay in the tray
-            if std::env::args().any(|x| x == "--hidden") {
+            // started at login: stay in the tray
+            if std::env::args().any(|x| x == "--hidden") && handle.tray_by_id(tray::ID).is_some() {
                 if let Some(w) = a.get_webview_window("main") { let _ = w.hide(); }
             }
             Ok(())
@@ -296,18 +311,29 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = e {
                 let app = w.app_handle().state::<App>();
                 let to_tray = settings::app_setting(&app.sh, "close_to_tray").and_then(|v| v.as_bool()).unwrap_or(true);
-                if to_tray {
-                    api.prevent_close();
-                    let _ = w.hide();
-                } else {
-                    app.engine.kill();
-                    // recording in progress: close tracks so nothing is lost
-                    let _ = app.rec.stop(None);
-                    recorder_stop_inner(w.app_handle(), true);
-                    w.app_handle().exit(0);
-                }
+                api.prevent_close();
+                let _ = w.hide();
+                if !to_tray || w.app_handle().tray_by_id(tray::ID).is_none() { quit(w.app_handle()); }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Transcriber");
+        .build(tauri::generate_context!())
+        .expect("error while running Transcriber")
+        .run(|_app, _event| {
+            // clicking the Dock icon brings the hidden window back
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event { tray::show(_app, None); }
+        });
+}
+
+/// Stop everything and exit. A recording in progress is saved first. That happens off the main thread: saving
+/// updates the tray, which waits for the main thread.
+pub fn quit(handle: &tauri::AppHandle) {
+    let h = handle.clone();
+    std::thread::spawn(move || {
+        let app = h.state::<App>();
+        let _ = app.rec.stop(None);
+        recorder_stop_inner(&h, true);
+        app.engine.kill();
+        h.exit(0);
+    });
 }

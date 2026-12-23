@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Linux**: AppImage, `.deb` and `.rpm`. Meetings · Any app records the computer's sound through PipeWire or PulseAudio, and NVIDIA GPUs are used like on Windows.
+- **macOS** (14.2+, Apple silicon): `.dmg`, not notarized. Transcription runs on the CPU.
+- On Linux and macOS, "Install engine requirements" installs into Bolo's own Python environment instead of the system Python.
+
+### Fixed
+- Quitting from the tray during a recording saves it first, and quitting with "keep running in the tray" off no longer risks hanging while a call recording is saved.
+
 ## [2.2.0] - 2026-12-11
 
 ### Added

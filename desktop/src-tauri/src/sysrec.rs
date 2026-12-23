@@ -1,5 +1,5 @@
-//! Meetings · Any app: captures your microphone ("You") and everything your computer plays ("Others", via
-//! WASAPI loopback) as two 16 kHz mono tracks on one clock. That covers Zoom, Meet, Teams, a browser call, etc.
+//! Meetings · Any app: captures your microphone ("You") and everything your computer plays ("Others": WASAPI
+//! loopback on Windows, the output's monitor on Linux, a Core Audio tap on macOS 14.2+) as two 16 kHz mono tracks on one clock. That covers Zoom, Meet, Teams, a browser call, etc.
 //!
 //! Two ways to run, like the Discord module:
 //! - **With OBS** (default): Start session -> capture + live transcript run; while OBS records, both sides are
@@ -92,7 +92,7 @@ impl SysRec {
 /// Microphones for the picker, plus the speaker the "Others" side is taken from.
 pub fn devices() -> Value {
     let host = cpal::default_host();
-    let mics: Vec<String> = host.input_devices().map(|it| it.map(|d| dname(&d)).filter(|n| !n.is_empty()).collect()).unwrap_or_default();
+    let mics: Vec<String> = host.input_devices().map(|it| it.filter(|d| !is_monitor(d)).map(|d| dname(&d)).filter(|n| !n.is_empty()).collect()).unwrap_or_default();
     json!({ "mics": mics,
             "default_mic": host.default_input_device().map(|d| dname(&d)),
             "speaker": host.default_output_device().map(|d| dname(&d)) })
@@ -100,9 +100,18 @@ pub fn devices() -> Value {
 
 fn dname(d: &cpal::Device) -> String { d.description().map(|x| x.name().to_string()).unwrap_or_default() }
 
-pub fn default_folder() -> PathBuf {
-    std::env::var("USERPROFILE").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(".")).join("Videos").join("Bolo")
+/// PulseAudio/PipeWire list "what this output plays" as an input called `<output>.monitor`: not a microphone.
+fn is_monitor(d: &cpal::Device) -> bool { cfg!(target_os = "linux") && d.id().is_ok_and(|i| i.id().ends_with(".monitor")) }
+
+/// The device to capture to hear what `spk` plays: its monitor on Linux, elsewhere the output itself.
+fn loopback_of(host: &cpal::Host, spk: &cpal::Device) -> Result<cpal::Device, String> {
+    if !cfg!(target_os = "linux") { return Ok(spk.clone()); }
+    let want = spk.id().map(|i| format!("{}.monitor", i.id())).unwrap_or_default();
+    host.input_devices().ok().and_then(|mut it| it.find(|d| d.id().is_ok_and(|i| i.id() == want)))
+        .ok_or_else(|| "Could not listen to the computer's sound. Bolo needs PipeWire (with pipewire-pulse) or PulseAudio for this.".into())
 }
+
+pub fn default_folder() -> PathBuf { crate::platform::videos_dir().join("Bolo") }
 
 /// The folder audio-only recordings go to (Setup → Recordings folder).
 pub fn folder(sh: &Shared) -> PathBuf {
@@ -149,9 +158,9 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let cfg = modules::get(&sh)["recorder"].clone();
     let host = cpal::default_host();
     let want = cfg["mic"].as_str().unwrap_or("").to_string();
-    let mic = (!want.is_empty()).then(|| host.input_devices().ok()?.find(|d| dname(d) == want)).flatten()
+    let mic = (!want.is_empty()).then(|| host.input_devices().ok()?.find(|d| !is_monitor(d) && dname(d) == want)).flatten()
         .or_else(|| host.default_input_device());
-    let Some(mic) = mic else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in Windows sound settings.".into())); return };
+    let Some(mic) = mic else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in your sound settings.".into())); return };
     let Some(spk) = host.default_output_device() else { let _ = ready.send(Err("No speaker/headphone output found to record the other people from.".into())); return };
 
     let my_name = settings::load_config(&sh).get("my_name").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
@@ -159,7 +168,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let others = cfg["others_name"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Others").to_string();
 
     let (bm, bs): (Buf, Buf) = Default::default();
-    let opened = open(&mic, false, bm.clone()).and_then(|m| open(&spk, true, bs.clone()).map(|s| (m, s)));
+    let opened = open(&mic, false, bm.clone()).and_then(|m| loopback_of(&host, &spk).and_then(|l| open(&l, true, bs.clone())).map(|s| (m, s)));
     let ((ms, mrate), (ss, srate)) = match opened { Ok(x) => x, Err(e) => { let _ = ready.send(Err(e)); return; } };
     if let Err(e) = ms.play().and(ss.play()) { let _ = ready.send(Err(format!("Could not start audio capture: {e}"))); return; }
 
@@ -324,12 +333,17 @@ fn mix_tracks(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
     w.finalize().map_err(|e| e.to_string())
 }
 
-/// Open a capture stream that appends mono f32 samples to `buf`. `loopback`: record what an output device plays.
+/// Open a capture stream that appends mono f32 samples to `buf`. `loopback`: record what an output device plays
+/// (on Linux `dev` is then already the output's monitor, an ordinary input).
 fn open(dev: &cpal::Device, loopback: bool, buf: Buf) -> Result<(cpal::Stream, u32), String> {
     let what = if loopback { "the computer's sound" } else { "the microphone" };
-    let sc = if loopback { dev.default_output_config() } else { dev.default_input_config() }
+    let sc = if loopback && !cfg!(target_os = "linux") { dev.default_output_config() } else { dev.default_input_config() }
         .map_err(|e| format!("Could not read the format of {what}: {e}"))?;
-    let (ch, rate, cfg) = (sc.channels() as usize, sc.sample_rate(), sc.config());
+    #[allow(unused_mut)]
+    let (ch, rate, mut cfg) = (sc.channels() as usize, sc.sample_rate(), sc.config());
+    // by default PulseAudio delivers ~170 ms at a time, close enough to GAP to be padded as if it were silence
+    #[cfg(target_os = "linux")]
+    { cfg.buffer_size = cpal::BufferSize::Fixed(rate / 50); }
     let s = match sc.sample_format() {
         cpal::SampleFormat::F32 => build::<f32>(dev, cfg, ch, buf),
         cpal::SampleFormat::I16 => build::<i16>(dev, cfg, ch, buf),

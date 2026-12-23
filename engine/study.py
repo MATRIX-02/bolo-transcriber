@@ -1,6 +1,6 @@
 """Study tools: flashcards, quiz, translation and export (Markdown, Word, PDF) for a transcript."""
 import os, re, json, datetime
-from . import config, ai
+from . import config, ai, osutil
 from .server import route, broadcast, HttpError
 from .library import load, as_text, base_of, notes_for
 from .transcribe import ts
@@ -151,11 +151,11 @@ def _docx(path, title, when, lang, notes, lines):
 def _pdf(path, title, when, lang, notes, lines):
     from fpdf import FPDF
     pdf = FPDF(); pdf.set_auto_page_break(True, 15); pdf.add_page()
-    fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-    pdf.add_font("body", "", os.path.join(fonts, "arial.ttf")); pdf.add_font("body", "B", os.path.join(fonts, "arialbd.ttf"))
+    regular, bold, extra = osutil.pdf_fonts()
+    if not (os.path.isfile(regular) and os.path.isfile(bold)): raise HttpError(500, "PDF export found no TrueType font - install DejaVu or Liberation fonts, or export to Word")
+    pdf.add_font("body", "", regular); pdf.add_font("body", "B", bold)
     fb = []
-    for i, f in enumerate(("Nirmala.ttc", "Nirmala.ttf", "seguisym.ttf", "msyh.ttc")):   # Hindi, symbols, CJK
-        p = os.path.join(fonts, f)
+    for i, p in enumerate(extra):   # Hindi, symbols, CJK
         if os.path.isfile(p):
             try: pdf.add_font(f"fb{i}", "", p); fb.append(f"fb{i}")
             except Exception: pass

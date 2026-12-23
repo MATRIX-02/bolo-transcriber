@@ -4,16 +4,13 @@
 """
 import os, sys, threading
 
-from engine import config, server
+from engine import config, server, osutil
 from engine import jobs, transcribe, library, watch, live, about, models, ai, urlimport, ask, study  # noqa: F401 (register routes)
 
 
 def watch_parent(pid):
     """Exit with the desktop app even if it is killed."""
-    import ctypes
-    k = ctypes.windll.kernel32
-    h = k.OpenProcess(0x00100000, False, pid)   # SYNCHRONIZE
-    if h: k.WaitForSingleObject(h, 0xFFFFFFFF)
+    osutil.wait_for_exit(pid)
     os._exit(0)
 
 

@@ -42,7 +42,7 @@ on("status", s => {
     v.className = "v " + (!on_ ? "" : o.recording ? "rec" : o.state === "connected" ? "ok" : "bad");
     $("#rObsSub").textContent = !on_ ? "Setup → OBS connection" : o.recording ? clock(r.elapsed) : o.state === "connected" ? "Waiting for you to start recording" : (o.error || "Start OBS and turn on its WebSocket server");
   } else {
-    const f = r.file || cfg.folder || DEVICES.default_folder || "Videos\\Bolo";
+    const f = r.file || cfg.folder || DEVICES.default_folder || "Videos/Bolo";
     $("#rFile").textContent = f.split(/[\\/]/).pop(); $("#rFile").title = f;
   }
   $("#rLiveMeta").textContent = writing ? clock(r.elapsed) : on_ ? "live" : "";
@@ -80,7 +80,7 @@ async function fillRecorderSetup() {
   const cfg = MODULES.recorder || {}, a = SETTINGS.agent || {};
   try { DEVICES = await invoke("recorder_devices"); } catch { DEVICES = {}; }
   const sel = R("mic"); sel.innerHTML = "";
-  const def = el("option", null, "Windows default" + (DEVICES.default_mic ? ` (${DEVICES.default_mic})` : "")); def.value = ""; sel.append(def);
+  const def = el("option", null, "System default" + (DEVICES.default_mic ? ` (${DEVICES.default_mic})` : "")); def.value = ""; sel.append(def);
   [...new Set([...(DEVICES.mics || []), ...(cfg.mic ? [cfg.mic] : [])])].forEach(m => { const o = el("option", null, m); o.value = m; sel.append(o); });
   sel.value = cfg.mic || "";
   R("folder").value = cfg.folder || ""; R("folder").placeholder = DEVICES.default_folder || "";

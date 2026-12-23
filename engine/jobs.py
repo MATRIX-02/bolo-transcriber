@@ -1,7 +1,7 @@
 """Job queue: one worker transcribes files in order; progress goes out as SSE 'job' events."""
 import os, time, queue, threading
 from .server import route, broadcast, HttpError
-from . import config
+from . import config, osutil
 
 jobs, jobs_lock = {}, threading.Lock()
 work_q = queue.Queue()
@@ -79,12 +79,11 @@ def _cancel(req):
 def _open(req):
     p = req.json().get("path", "")
     if not os.path.exists(p): raise HttpError(404, "File not found")
-    os.startfile(p)
+    osutil.open_path(p)
 
 
 @route("POST", "/reveal")
 def _reveal(req):
-    import subprocess
     p = req.json().get("path", "")
     if not os.path.exists(p): raise HttpError(404, "File not found")
-    subprocess.Popen(["explorer", "/select,", os.path.normpath(p)])
+    osutil.reveal(p)

@@ -15,7 +15,7 @@ const HELP = {
     "Paste it in the link box. Tick <b>Keep video</b> to save the video too (otherwise only the audio is downloaded - smaller and faster).",
     "Tick <b>Whole playlist</b> if the link is a playlist and you want every item.",
     "Click <b>Transcribe</b>. The download shows as a job, then transcription starts automatically.",
-    "Downloads are saved in Videos\\Transcriber (change it in Settings → Modules → URL import)."],
+    "Downloads are saved in the Transcriber folder in your Videos (change it in Settings → Modules → URL import)."],
     tips: ["Only download content you have the right to use.", "If a site stops working, update the downloader: <code>pip install -U yt-dlp</code>."] },
   library: { title: "Library", steps: [
     "Every transcript you've made is listed here, newest first.",
@@ -81,7 +81,7 @@ const HELP = {
     tips: ["No OBS? Untick <b>Record the screen with OBS</b> in Setup: Start/Stop then records audio only and saves <code>Meeting …wav</code> in your folder.",
       "OBS needs its WebSocket server on (OBS → Tools → WebSocket Server Settings). The connection settings are the same as the Discord module's.",
       "Without headphones your mic hears the others too, so some of their words can be labelled as yours.",
-      "The other side is your current default speakers or headphones (Windows sound settings). Notification sounds and music are recorded too."] },
+      "The other side is your current default speakers or headphones (your system's sound settings). Notification sounds and music are recorded too."] },
   watch: { title: "Watch folders", steps: [
     "Pick model, language and speaker settings for the folder, then click <b>Choose folder…</b>.",
     "Tick <b>Also transcribe files already in it</b> to process everything there now; otherwise only new files are.",

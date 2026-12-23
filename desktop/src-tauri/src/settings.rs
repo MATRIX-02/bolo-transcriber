@@ -1,4 +1,5 @@
 //! Settings live where the engine already keeps them: config.json plus one small text file per secret.
+use crate::platform;
 use crate::state::Shared;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -58,11 +59,16 @@ pub fn live_model(sh: &Shared) -> String {
         .and_then(|v| v.as_str()).unwrap_or("small").to_string()
 }
 
-/// Python interpreter for the engine: Settings value, else the one Transcriber.bat uses, else `python`.
+/// Python interpreter for the engine: Settings value, else the one found by `auto_python`.
 pub fn python(sh: &Shared) -> String {
     if let Some(p) = app_setting(sh, "python").and_then(|v| v.as_str().map(String::from)) {
         if !p.trim().is_empty() { return p; }
     }
+    auto_python(sh)
+}
+
+/// The one Transcriber.bat uses, the engine's own environment (Linux/macOS), else the system's Python.
+fn auto_python(sh: &Shared) -> String {
     if let Ok(bat) = fs::read_to_string(sh.file("Transcriber.bat")) {
         for part in bat.split('"') {
             if part.to_lowercase().ends_with("python.exe") && std::path::Path::new(part).exists() {
@@ -70,15 +76,10 @@ pub fn python(sh: &Shared) -> String {
             }
         }
     }
-    // Installed app: the newest python.org install for this user, else the `py` launcher
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        for v in ["312", "311", "310", "313"] {
-            let p = std::path::Path::new(&local).join("Programs").join("Python").join(format!("Python{v}")).join("python.exe");
-            if p.exists() { return p.to_string_lossy().to_string(); }
-        }
+    match platform::venv_python(&sh.root) {
+        Some(p) if p.exists() => p.to_string_lossy().to_string(),
+        _ => platform::system_python(),
     }
-    if std::path::Path::new(r"C:\Windows\py.exe").exists() { return "py".into(); }
-    "python".into()
 }
 
 /// Everything the Settings page edits, flattened.
@@ -113,11 +114,17 @@ pub fn save(sh: &Shared, v: &Value) -> anyhow::Result<()> {
             }
         }
     }
+    // The page shows the Python found automatically: saving it unchanged must not pin it (on Linux and macOS a
+    // better one, the engine's own environment, appears after "Install engine requirements").
+    let auto = [auto_python(sh), platform::system_python()];
     update_config(sh, |c| {
         if let Some(n) = v.get("my_name") { c.insert("my_name".into(), n.clone()); }
         let mut app = c.get("app").cloned().unwrap_or_else(|| json!({}));
         for k in ["close_to_tray", "notify", "python"] {
             if let Some(x) = v.get(k) { app[k] = x.clone(); }
+        }
+        if !cfg!(windows) && app["python"].as_str().is_some_and(|p| auto.iter().any(|a| a == p)) {
+            app["python"] = json!("");
         }
         c.insert("app".into(), app);
         if let Some(a) = v.get("agent") {

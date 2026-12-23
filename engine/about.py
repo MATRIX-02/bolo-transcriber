@@ -1,6 +1,6 @@
 """About page: engine settings endpoints and the 'what works' checklist."""
 import os, sys, shutil, platform, importlib.metadata as md
-from . import config
+from . import config, osutil
 from .server import route, HttpError
 
 VERSION = "2.2.0"
@@ -37,7 +37,7 @@ def checks():
                      level=None if n else "warn", help="gpu"))
     ff = shutil.which("ffmpeg")
     out.append(check("ffmpeg", "ffmpeg", bool(ff), ff or "not on PATH - needed for URL import and exports",
-                     "winget install Gyan.FFmpeg", level=None if ff else "warn"))
+                     osutil.FFMPEG_FIX, level=None if ff else "warn"))
     pa = _ver("pyannote.audio"); tok = bool(config.secret("hf_token.txt"))
     out.append(check("speakers", "Identify speakers (pyannote)", bool(pa and tok),
                      f"pyannote {pa}" + (" · Hugging Face token set" if tok else " · no Hugging Face token") if pa else "pyannote.audio not installed",

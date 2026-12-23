@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Bolo records your microphone while you run a Meetings session.</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>Bolo records what your Mac plays (the other people in a call) while you run a Meetings session.</string>
+</dict>
+</plist>

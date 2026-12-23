@@ -32,7 +32,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
     ])?;
-    app.manage(TrayMenu(status, session, discord, rec));
     TrayIconBuilder::with_id(ID)
         .icon(app.default_window_icon().unwrap().clone())
         .tooltip("Bolo")
@@ -44,7 +43,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             "session" => crate::toggle_session(app),
             "discord" => crate::toggle_discord(app),
             "recorder" => crate::toggle_recorder(app),
-            "quit" => { app.state::<crate::App>().engine.kill(); app.exit(0); }
+            "quit" => crate::quit(app),
             _ => {}
         })
         .on_tray_icon_event(|t, e| {
@@ -53,6 +52,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.manage(TrayMenu(status, session, discord, rec));
     Ok(())
 }
 

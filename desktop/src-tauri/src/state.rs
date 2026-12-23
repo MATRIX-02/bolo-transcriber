@@ -2,7 +2,7 @@
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct EngineStatus {
@@ -90,6 +90,12 @@ impl Shared {
         s.discord.state = "off".into();
         s.recorder.state = "off".into();
         let _ = std::fs::create_dir_all(&root);
+        // keys and transcripts live here: on shared Linux/macOS computers keep other users out
+        #[cfg(unix)]
+        if root != code {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700));
+        }
         Self { app, root, code, status: Arc::new(Mutex::new(s)) }
     }
 
@@ -117,14 +123,17 @@ impl Shared {
 
 /// (engine code dir, data dir).
 /// - Overrides: TRANSCRIBER_HOME (code) and TRANSCRIBER_DATA (data).
-/// - Installed: code is bundled next to the exe in `engine\`, data goes to %APPDATA%\Transcriber.
+/// - Installed: code is bundled in the app's resources (`engine\` next to the exe on Windows), data goes to the
+///   user's data folder (see `platform::data_dir`).
 /// - Development build: the source checkout is both.
-pub fn find_dirs() -> (PathBuf, PathBuf) {
+pub fn find_dirs(app: &AppHandle) -> (PathBuf, PathBuf) {
     let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).map(|p| p.to_path_buf());
     let mut code = None;
     if let Ok(p) = std::env::var("TRANSCRIBER_HOME") { code = Some(PathBuf::from(p)); }
     if code.is_none() && !cfg!(debug_assertions) {
-        if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("engine"))) {
+        let res = if cfg!(windows) { std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) }
+                  else { app.path().resource_dir().ok() };
+        if let Some(dir) = res.map(|d| d.join("engine")) {
             if dir.join("app.py").exists() { code = Some(dir); }
         }
     }
@@ -132,7 +141,7 @@ pub fn find_dirs() -> (PathBuf, PathBuf) {
     let code = code.or_else(|| checkout.clone()).unwrap_or_else(|| PathBuf::from("."));
     let data = match std::env::var("TRANSCRIBER_DATA") {
         Ok(p) => PathBuf::from(p),
-        Err(_) if installed => std::env::var("APPDATA").map(|a| PathBuf::from(a).join("Transcriber")).unwrap_or_else(|_| code.clone()),
+        Err(_) if installed => crate::platform::data_dir().unwrap_or_else(|| code.clone()),
         Err(_) => code.clone(),
     };
     (code, data)

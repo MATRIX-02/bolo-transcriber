@@ -1,14 +1,11 @@
 //! Runs the Python engine (app.py, headless) as a hidden child process and keeps it alive.
-use crate::settings;
+use crate::{platform, settings};
 use crate::state::Shared;
 use std::fs::OpenOptions;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const PORT: u16 = 8765;
 
 #[derive(Clone, Default)]
@@ -32,7 +29,7 @@ impl Engine {
         let logs = sh.file("logs");
         let _ = std::fs::create_dir_all(&logs);
         let log = OpenOptions::new().create(true).append(true).open(logs.join("engine.log")).map_err(|e| e.to_string())?;
-        let mut cmd = Command::new(settings::python(sh));
+        let mut cmd = platform::command(settings::python(sh));
         cmd.arg("-u")
             .arg(sh.code.join("app.py"))
             .current_dir(&sh.code)
@@ -41,11 +38,11 @@ impl Engine {
             .env("TRANSCRIBER_PORT", PORT.to_string())
             .env("TRANSCRIBER_PARENT_PID", std::process::id().to_string())
             .env("PYTHONIOENCODING", "utf-8")
+            // never write __pycache__ next to the installed code (read-only on Linux, part of the signed app on macOS)
+            .env("PYTHONPYCACHEPREFIX", sh.file("pycache"))
             .stdin(Stdio::null())
             .stdout(log.try_clone().map_err(|e| e.to_string())?)
             .stderr(log);
-        #[cfg(windows)]
-        cmd.creation_flags(CREATE_NO_WINDOW);
         let child = cmd.spawn().map_err(|e| format!("could not start Python ({}): {e}", settings::python(sh)))?;
         *self.child.lock().unwrap() = Some(child);
         Ok(())

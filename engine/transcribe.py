@@ -1,14 +1,10 @@
 """Whisper transcription (single file, pyannote speakers, or per-speaker multitrack) and output files."""
-import os, glob, site, json, time, shutil, threading, traceback
-from . import config
+import os, site, json, time, shutil, threading, traceback
+from . import config, osutil
 from .jobs import update, jobs_lock
 from .server import broadcast
 
-for sp in site.getsitepackages() + [site.getusersitepackages()]:   # CUDA DLLs shipped as pip wheels
-    for d in glob.glob(os.path.join(sp, "nvidia", "*", "bin")):
-        try: os.add_dll_directory(d)
-        except OSError: pass
-        os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+osutil.load_cuda(site.getsitepackages() + [site.getusersitepackages()])
 
 import warnings, logging
 warnings.filterwarnings("ignore", module=r"pyannote\..*")

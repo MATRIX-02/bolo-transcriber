@@ -1,15 +1,36 @@
 # Bolo
 
 *Formerly Transcriber.* 
-A desktop app for local Whisper transcription. Every page in the app has a **?** button with step-by-step help.
+A desktop app for local Whisper transcription, for Windows, Linux and macOS. Every page in the app has a **?** button with step-by-step help.
 **About** shows what works on this computer.
 
 ## Install
+
+### Windows
 
 1. Install **Python 3.12** from python.org (tick "Add python.exe to PATH").
 2. Download `Bolo_x.y.z_x64-setup.exe` from the [latest release](../../releases/latest) and run it. No admin rights are needed; it installs to `%LOCALAPPDATA%\Bolo`.
 3. Open Bolo, go to **About**, and click **Install engine requirements**. That installs Whisper, speaker ID and the GPU libraries from `requirements.txt` (a few GB, one time only).
 4. NVIDIA GPU: install a recent driver. Without one, everything runs on the CPU (slower).
+
+### Linux
+
+1. Install **Python 3.10-3.12** and **ffmpeg** with your package manager (Debian and Ubuntu also need `python3-venv`).
+2. From the [latest release](../../releases/latest), either:
+   - download `Bolo_x.y.z_amd64.AppImage`, make it executable and run it (any distribution from Ubuntu 22.04's age on), or
+   - install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora).
+3. Open **About** and click **Install engine requirements**. The packages go into Bolo's own environment (`~/.local/share/Transcriber/venv`), not the system Python.
+4. NVIDIA GPU: the proprietary driver is enough; the CUDA libraries come with step 3.
+
+*Meetings · Any app* needs PipeWire (with `pipewire-pulse`) or PulseAudio, which nearly every desktop has. On GNOME the tray icon needs the AppIndicator extension; without it, open Bolo again to bring a hidden window back.
+
+### macOS (14.2 or later, Apple silicon)
+
+1. Install **Python 3.12** from python.org or `brew install python@3.12`, and `brew install ffmpeg`.
+2. Open the `.dmg` from the [latest release](../../releases/latest) and drag Bolo to Applications. Bolo is not notarized by Apple: the first time, macOS blocks it; allow it in **System Settings → Privacy & Security → Open Anyway**.
+3. Open **About** and click **Install engine requirements**.
+
+Transcription runs on the CPU on a Mac. macOS asks for microphone and system audio access when you start a *Meetings · Any app* session.
 
 ## What's in it
 
@@ -38,7 +59,7 @@ D:\Recordings\2026-12-11 19-00-02.transcript.json   <- used by the viewer, searc
 D:\Recordings\2026-12-11 19-00-02 - Study notes.md  <- AI answers you saved
 ```
 
-Your data lives in `%APPDATA%\Transcriber`:
+Your data lives in `%APPDATA%\Transcriber` (Linux: `~/.local/share/Transcriber`, macOS: `~/Library/Application Support/Transcriber`):
 - Settings: `config.json`.
 - Secrets: `discord_bot_token.txt`, `obs_password.txt`, `hf_token.txt` and `ai_keys.json`. None of them are ever committed.
 - Search index: `library.db`. It rebuilds itself if you delete it.
@@ -53,7 +74,9 @@ Uninstalling leaves this folder in place.
 - Desktop: `desktop/src-tauri` (Rust/Tauri: window, tray, OBS, Discord voice) and `desktop/ui` (one JS file per page;
   help topics are in `help.js`).
 - Dev run: `cd desktop\src-tauri && cargo build`, then `target\debug\transcriber.exe`. In development the checkout folder is both the code and the data folder. CMake from the VS Build Tools must be on PATH (for libopus).
-- Installer: `cd desktop && npm ci && npx tauri build`, which writes `desktop\src-tauri\target\release\bundle\nsis\Bolo_<version>_x64-setup.exe`.
+- What differs per system is in `desktop/src-tauri/src/platform.rs`, `engine/osutil.py` and `desktop/src-tauri/tauri.<system>.conf.json`.
+- Installers: `cd desktop && npm ci && npx tauri build` builds the ones for the system you are on, in `desktop/src-tauri/target/release/bundle/`: NSIS on Windows; AppImage, deb and rpm on Linux; app and dmg on macOS (only buildable on a Mac).
+- Linux build libraries: see `.github/actions/desktop-setup/action.yml`. Build release AppImages on the oldest distribution you want to support, as CI does (Ubuntu 22.04): they don't run on systems older than the one they were built on.
 
 ## Releasing
 
@@ -62,4 +85,4 @@ Versions follow [SemVer](https://semver.org/). Notes go in [CHANGELOG.md](CHANGE
 1. Move the `[Unreleased]` notes into a new `## [x.y.z] - date` section.
 2. Set the same version in `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json` and `engine/about.py`.
 3. Commit (`chore(release): vx.y.z`), then tag and push: `git tag -a vx.y.z -m "vx.y.z" && git push --follow-tags`.
-4. The **Release** workflow builds the installer on GitHub and publishes the release with the changelog notes. **CI** runs on every push and pull request.
+4. The **Release** workflow builds the Windows, Linux and macOS packages on GitHub and publishes the release with the changelog notes. **CI** runs on every push and pull request.

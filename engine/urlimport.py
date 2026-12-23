@@ -1,13 +1,13 @@
 """URL import: download audio (or video) from YouTube and 1000+ other sites with yt-dlp, then transcribe it."""
 import os, time, threading, traceback
-from . import config
+from . import config, osutil
 from .server import route, HttpError
 from .jobs import jobs, jobs_lock, work_q, update
 
 
 def default_folder():
     d = (config.load_cfg().get("urlimport") or {}).get("folder")
-    return d or os.path.join(os.path.expanduser("~"), "Videos", "Transcriber")
+    return d or os.path.join(osutil.videos_dir(), "Transcriber")
 
 
 def _run(job, url, folder, video, playlist, settings):
