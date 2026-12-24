@@ -96,4 +96,4 @@ Updates are signed. The workflow needs the private key as the repository secret 
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Bolo's screen recorder contains [OBS Studio](https://obsproject.com)'s libobs (GPL-2.0-or-later), FFmpeg and x264. The fonts Courier Prime and IBM Plex are under the [SIL Open Font License 1.1](desktop/ui/fonts/OFL.txt).
+[GPL-3.0-or-later](LICENSE). Bolo's screen recorder contains [OBS Studio](https://obsproject.com)'s libobs (GPL-2.0-or-later), FFmpeg and x264. The Hinglish model is downloaded, not included: [Whisper-Hindi2Hinglish-Apex](https://huggingface.co/Oriserve/Whisper-Hindi2Hinglish-Apex) by Oriserve (Apache-2.0). The fonts Courier Prime and IBM Plex are under the [SIL Open Font License 1.1](desktop/ui/fonts/OFL.txt).

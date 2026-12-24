@@ -115,7 +115,7 @@ function renderPill() {
 on("page", renderPill);
 
 // ---------------- shared selects: models & languages ----------------
-const LANGS = [["", "Auto-detect"], ["en", "English"], ["hi", "Hindi"], ["ur", "Urdu"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"],
+const LANGS = [["", "Auto-detect"], ["en", "English"], ["hi", "Hindi"], ["hinglish", "Hinglish (Hindi + English)"], ["ur", "Urdu"], ["bn", "Bengali"], ["ta", "Tamil"], ["te", "Telugu"],
   ["mr", "Marathi"], ["gu", "Gujarati"], ["pa", "Punjabi"], ["kn", "Kannada"], ["ml", "Malayalam"], ["ne", "Nepali"], ["es", "Spanish"], ["fr", "French"],
   ["de", "German"], ["it", "Italian"], ["pt", "Portuguese"], ["ru", "Russian"], ["ar", "Arabic"], ["tr", "Turkish"], ["fa", "Persian"], ["zh", "Chinese"],
   ["ja", "Japanese"], ["ko", "Korean"], ["id", "Indonesian"], ["vi", "Vietnamese"], ["th", "Thai"], ["nl", "Dutch"], ["pl", "Polish"], ["uk", "Ukrainian"], ["sv", "Swedish"]];
@@ -124,6 +124,13 @@ function fillLangs(sel, value) {
   sel.value = value ?? "";
 }
 let MODELS = null;
+const HINGLISH = () => MODELS?.models?.find(m => m.name === "hinglish");
+/// Hinglish has a model of its own: fetch it when the language is chosen, not in the middle of the first transcript.
+async function needHinglish() {
+  await loadModels(true); const m = HINGLISH();
+  if (!m || m.installed || m.download?.status === "downloading") return;
+  try { await api("/models/download", { name: "hinglish" }); toast("Downloading the Hinglish model (0.8 GB). You can keep using Bolo", 5000); await loadModels(true); emit("models", MODELS); } catch (e) { toast(e.message, 5000); }
+}
 async function loadModels(force) {
   if (!MODELS || force) { try { MODELS = await api("/models"); } catch { MODELS = MODELS || { models: [], default: "large-v3", live: "small" }; } }
   return MODELS;

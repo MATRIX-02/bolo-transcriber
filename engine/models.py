@@ -11,13 +11,16 @@ CATALOG = {
     "small": ("Systran/faster-whisper-small", 485, "Fast. Good for the live transcript."),
     "medium": ("Systran/faster-whisper-medium", 1530, "Balanced speed and accuracy."),
     "large-v2": ("Systran/faster-whisper-large-v2", 3090, "Very accurate, older version."),
-    "large-v3": ("Systran/faster-whisper-large-v3", 3090, "Most accurate. Best for Hindi/Hinglish. Needs a GPU for good speed."),
+    "large-v3": ("Systran/faster-whisper-large-v3", 3090, "Most accurate. Best for Hindi. Needs a GPU for good speed."),
     "large-v3-turbo": ("mobiuslabsgmbh/faster-whisper-large-v3-turbo", 1620, "Nearly large-v3 accuracy, ~4x faster."),
+    "hinglish": ("abhayhadez/anchor-hinglish-apex-ct2", 819, "Hindi and English mixed, written in English letters. Used when the spoken language is Hinglish."),
     "distil-large-v3": ("Systran/faster-distil-whisper-large-v3", 1510, "Fast, English only."),
     "distil-large-v3.5": ("distil-whisper/distil-large-v3.5-ct2", 1510, "Fast, English only, newer."),
     "small.en": ("Systran/faster-whisper-small.en", 485, "English only."),
     "medium.en": ("Systran/faster-whisper-medium.en", 1530, "English only."),
 }
+# Oriserve/Whisper-Hindi2Hinglish-Apex (Apache 2.0) in the format Bolo needs. Fixed to the version compared with the original.
+PINNED = {"abhayhadez/anchor-hinglish-apex-ct2": "e41e8d4018b2db4455e5945ea2384913c6c82029"}
 _dl = {}   # repo -> {"progress", "status", "error"}
 _dl_lock = threading.Lock()
 
@@ -30,6 +33,13 @@ def cache_dir():
 def repo_of(name):
     if name in CATALOG: return CATALOG[name][0]
     return name if "/" in name and not os.path.isdir(name) else None
+
+
+def have(name):
+    """Downloaded already? (without looking through the whole cache)"""
+    from huggingface_hub import try_to_load_from_cache
+    repo = repo_of(name)
+    return os.path.isdir(name) or bool(repo) and isinstance(try_to_load_from_cache(repo, "model.bin", cache_dir=cache_dir(), revision=PINNED.get(repo)), str)
 
 
 def installed():
@@ -84,7 +94,8 @@ def _download(repo):
     import fnmatch
     tok = config.secret("hf_token.txt") or None
     try:
-        info = HfApi().model_info(repo, files_metadata=True, token=tok)
+        rev = PINNED.get(repo)
+        info = HfApi().model_info(repo, revision=rev, files_metadata=True, token=tok)
         names = [s.rfilename for s in info.siblings]
         if "model.bin" not in names:
             raise RuntimeError("This repository is not a faster-whisper (CTranslate2) model - it has no model.bin")
@@ -98,7 +109,7 @@ def _download(repo):
                 with _dl_lock: _dl[repo].update(progress=min(got / total, 0.99))
                 broadcast({"type": "model", "id": repo, **_dl[repo]})
         threading.Thread(target=poll, daemon=True).start()
-        try: snapshot_download(repo, allow_patterns=ALLOW, cache_dir=cache_dir(), token=tok)
+        try: snapshot_download(repo, revision=rev, allow_patterns=ALLOW, cache_dir=cache_dir(), token=tok)
         finally: done.set()
         with _dl_lock: _dl[repo] = {"status": "done", "progress": 1}
     except Exception as e:

@@ -145,7 +145,14 @@ $("#q_names").onchange = async () => {
 };
 $("#q_lang").onchange = () => setEngine({ language: $("#q_lang").value });
 on("modules", () => { if (page === "record") { fillSources(); emit("status", status); } });
-on("models", () => { const f = $("#footLang"); f.textContent = ""; if (MODELS?.default) f.append(linkTo("Model " + MODELS.default, "settings/transcription")); });
+function renderLangFoot() {
+  const f = $("#footLang"), h = ENG?.values.language === "hinglish" ? HINGLISH() : null, d = h && !h.installed ? h.download : null; f.textContent = "";
+  if (d?.status === "downloading") f.append(`Downloading its model, ${Math.round((d.progress || 0) * 100)}%`);
+  else if (d?.status === "error") f.append(el("span", "err", "Its model could not be downloaded. "), linkTo("Try again", needHinglish));
+  else if (MODELS?.default) f.append(linkTo("Model " + (h ? "hinglish" : MODELS.default), h ? "settings/models" : "settings/transcription"));
+}
+on("models", renderLangFoot);
+on("model", ev => { const h = HINGLISH(); if (!h || ev.id !== h.id) return; h.download = ev; if (ev.status === "done") h.installed = true; if (page === "record") renderLangFoot(); });
 
 // ---------------- names ----------------
 const discordReady = () => !!SETTINGS.bot_token && !!(SETTINGS.owner_ids || []).length;
@@ -156,8 +163,8 @@ function renderNamesFoot(s) {
   else if (!discordReady()) { t = "The bot is not set up. "; link = ["Set it up", "settings/discord"]; }
   else if (!s.discord_on) { t = "Joins when you record. "; link = ["Connect now", () => run("discord_set", { on: true })]; }
   else { t = (d.error || (d.channel ? `In ${d.channel}` : d.state === "online" ? "Join a voice channel" : d.detail || "Connecting…")) + ". "; link = recording(s) ? null : ["Disconnect", () => run("discord_set", { on: false })]; }
-  const key = t + (link?.[0] || ""); if (f._k === key) return; f._k = key; f.title = t.trim();
-  f.textContent = t; if (link) f.append(linkTo(...link));
+  const bad = !!s.discord_on && !!d.error && names === "discord", key = t + bad + (link?.[0] || ""); if (f._k === key) return; f._k = key;
+  f.textContent = ""; f.append(el("span", bad ? "err" : "", t)); if (link) f.append(linkTo(...link));
 }
 function renderPeople(s) {
   const box = $("#people"), d = s.discord || {}, ps = d.channel ? d.people || [] : [], key = JSON.stringify([ps, d.speaking]);

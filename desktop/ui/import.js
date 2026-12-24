@@ -36,7 +36,7 @@ $("#model").onchange = () => setEngine({ model: $("#model").value });
 $("#lang").onchange = () => setEngine({ language: $("#lang").value });
 /// Language and model are one choice for the whole app: here, on Record and in Settings.
 async function setEngine(values) {
-  try { ENG = await api("/engine/settings", { values }); saved(); applyEngine(); if ("model" in values || "live_model" in values || "models_dir" in values) await refreshModelSelects(); } catch (e) { saved(e); }
+  try { ENG = await api("/engine/settings", { values }); saved(); applyEngine(); if ("model" in values || "live_model" in values || "models_dir" in values) await refreshModelSelects(); else if ("language" in values) emit("models", MODELS); if (values.language === "hinglish") needHinglish(); } catch (e) { saved(e); }
 }
 function applyEngine() { if (!ENG) return; $("#lang").value = ENG.values.language || ""; $("#q_lang").value = ENG.values.language || ""; if (MODELS) fillModels($("#model"), ENG.values.model); }
 async function addFiles(paths) {
@@ -68,7 +68,7 @@ function jobRow(j) {
     $("#jobs").append(r); $("#jobsBox").hidden = false;
   }
   const err = j.status === "error"; r.className = "job " + j.status;
-  $(".name", r).textContent = j.name;
+  $(".name", r).textContent = $(".name", r).title = j.name;
   $(".meta", r).textContent = err ? "" : j.status === "transcribing" ? `${Math.round((j.progress || 0) * 100)}%${j.eta ? ` · about ${fmtDur(j.eta)} left` : ""}` : STATUS_LABEL[j.status] || j.status;
   $(".bar", r).hidden = err; $(".bar>i", r).style.transform = `scaleX(${j.progress || 0})`;
   if (err || !r._line) $(".say", r).textContent = err ? j.msg : ""; $(".say", r).hidden = !err && !r._line;

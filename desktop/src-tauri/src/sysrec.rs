@@ -39,6 +39,8 @@ enum Ctl {
     Pause(bool),
     /// Finish the take. `video`: the file just saved (tracks go next to it); None = save a mixed WAV.
     End { video: Option<String> },
+    /// Forget the take: the video could not start and begins again.
+    Discard,
     /// Live transcript without saving anything.
     Listen(bool),
     /// Another microphone was chosen.
@@ -86,6 +88,7 @@ impl SysRec {
     pub fn begin(&self, dir: Option<PathBuf>, already_ms: f64) { self.send(Ctl::Begin { dir, already_ms }); }
     pub fn pause(&self, on: bool) { self.send(Ctl::Pause(on)); }
     pub fn end(&self, video: Option<String>) { self.send(Ctl::End { video }); }
+    pub fn discard(&self) { self.send(Ctl::Discard); }
     pub fn listen(&self, on: bool) { self.send(Ctl::Listen(on)); }
     pub fn reload(&self) { self.send(Ctl::Reload); }
 
@@ -258,6 +261,13 @@ fn run(sh: Shared, video: String, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
             }
             Ok(Ctl::Pause(p)) => if let Some(t) = take.as_mut() { t.paused = p; people.pause(p); },
             Ok(Ctl::End { video }) => if let Some(t) = take.take() { listening = false; finish(&sh, t, video, &sides, &cfg, &people); },
+            Ok(Ctl::Discard) => if let Some(t) = take.take() {
+                let dir = t.tracks.clone();
+                drop(t); // closes the files
+                let _ = std::fs::remove_dir_all(dir);
+                if let Some(p) = people.stop(None) { let _ = std::fs::remove_dir_all(p.dir); }
+                let _ = std::fs::remove_file(marker(&sh));
+            },
             Ok(Ctl::Listen(on)) => { listening = on; can_live = settings::live_model(&sh) != "off"; if take.is_none() { cutter = LiveCutter::at(RATE, Instant::now()); } }
             Ok(Ctl::Reload) => { *want.lock().unwrap() = modules::get(&sh)["recorder"]["mic"].as_str().unwrap_or("").to_string(); switched = true; }
             Ok(Ctl::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => quit = true,
@@ -481,11 +491,21 @@ fn open(dev: &cpal::Device, loopback: bool, buf: Buf) -> Result<(cpal::Stream, u
     // by default PulseAudio delivers ~170 ms at a time, close enough to GAP to be padded as if it were silence
     #[cfg(target_os = "linux")]
     { cfg.buffer_size = cpal::BufferSize::Fixed(rate / 50); }
-    let s = match sc.sample_format() {
-        cpal::SampleFormat::F32 => build::<f32>(dev, cfg, ch, buf),
-        cpal::SampleFormat::I16 => build::<i16>(dev, cfg, ch, buf),
-        cpal::SampleFormat::I32 => build::<i32>(dev, cfg, ch, buf),
-        cpal::SampleFormat::U16 => build::<u16>(dev, cfg, ch, buf),
+    // On Linux the sound server converts, so the device's own format does not matter (many USB microphones are 24-bit).
+    // Elsewhere the stream has to use the device's format.
+    let format = if cfg!(target_os = "linux") { cpal::SampleFormat::F32 } else { sc.sample_format() };
+    use cpal::SampleFormat as F;
+    let s = match format {
+        F::F32 => build::<f32>(dev, cfg, ch, buf),
+        F::F64 => build::<f64>(dev, cfg, ch, buf),
+        F::I8 => build::<i8>(dev, cfg, ch, buf),
+        F::I16 => build::<i16>(dev, cfg, ch, buf),
+        F::I24 => build::<cpal::I24>(dev, cfg, ch, buf),
+        F::I32 => build::<i32>(dev, cfg, ch, buf),
+        F::U8 => build::<u8>(dev, cfg, ch, buf),
+        F::U16 => build::<u16>(dev, cfg, ch, buf),
+        F::U24 => build::<cpal::U24>(dev, cfg, ch, buf),
+        F::U32 => build::<u32>(dev, cfg, ch, buf),
         f => return Err(format!("Unsupported audio format {f:?} for {what}")),
     }.map_err(|e| format!("Could not open {what}: {e}"))?;
     Ok((s, rate))
@@ -535,6 +555,28 @@ impl Resampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// By hand, with a 440 Hz tone at half volume on the microphone (or "Monitor of ...") called MIC: `MIC=... cargo test hears -- --ignored
+    /// --nocapture`. By name, because only then the library reports the device's own format instead of the server's.
+    #[test]
+    #[ignore]
+    fn hears_a_microphone() {
+        let buf: Buf = Default::default();
+        let want = std::env::var("MIC").unwrap();
+        crate::platform::sound_cookie();
+        let dev = cpal::default_host().input_devices().unwrap().find(|d| dname(d) == want).unwrap();
+        let format = dev.default_input_config().unwrap();
+        let (s, rate) = open(&dev, false, buf.clone()).unwrap();
+        s.play().unwrap();
+        std::thread::sleep(Duration::from_millis(1300));
+        let (raw, mut x) = (std::mem::take(&mut *buf.lock().unwrap()), vec![]);
+        Resampler::new(rate, RATE).push(&raw, &mut x);
+        let x = &x[x.len() - RATE as usize / 2..];
+        let hz = x.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count() * 2;
+        let peak = x.iter().fold(0f32, |m, v| m.max(v.abs()));
+        println!("{:?} {} Hz {} ch: heard {hz} Hz, peak {peak:.2}", format.sample_format(), rate, format.channels());
+        assert!((436..=444).contains(&hz) && (0.4..0.6).contains(&peak));
+    }
     #[test]
     fn resampler_rates() {
         for (from, chunk) in [(48_000u32, 480usize), (44_100, 441), (16_000, 160)] {

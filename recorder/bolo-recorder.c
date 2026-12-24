@@ -104,7 +104,7 @@ static struct {
 	obs_output_t *output;
 	obs_encoder_t *venc, *aenc[TRACKS];
 	bool recording, paused, stopping;
-	const char *stop_reason;
+	const char *stop_reason, *family; /* the encoder in use: "nvenc", "vaapi", "x264" */
 	uint64_t t_start, t_pause, paused_ns, t_stop;
 	uint32_t base_total, base_lagged, base_enc_total, base_skipped;
 	os_inhibit_t *inhibit;
@@ -579,6 +579,26 @@ static void release_output(void)
 	}
 }
 
+static volatile bool released;
+static void *release_thread(void *p)
+{
+	UNUSED_PARAMETER(p);
+	release_output();
+	released = true;
+	return NULL;
+}
+
+/* After an encoder failed, libobs can wait for its own encoder thread for ever. false: it does. */
+static bool release_in_time(int ms)
+{
+	pthread_t t;
+	released = false;
+	if (pthread_create(&t, NULL, release_thread, NULL) != 0) return false;
+	pthread_detach(t);
+	for (; ms > 0 && !released; ms -= 20) os_sleep_ms(20);
+	return released;
+}
+
 static uint32_t enc_total(void) { return video_output_get_total_frames(obs_get_video()); }
 static uint32_t enc_skipped(void) { return video_output_get_skipped_frames(obs_get_video()); }
 
@@ -648,6 +668,10 @@ static void record(const char *path)
 			bool chosen = strcmp(e->family, family) == 0 || strcmp(family, "auto") == 0, same = strcmp(e->codec, codec) == 0;
 			if (!(pass == 0 ? same && chosen : pass == 1 ? same && !chosen : !same && strcmp(e->codec, "h264") == 0)) continue;
 			if (!enc_exists(e->id)) continue;
+			if (strstr(cfg_str(S.cfg, "skip", ""), e->family)) { /* failed before, see finished() */
+				if (chosen) dstr_catf(&tried, "%s%s: it failed", tried.len ? "; " : "", e->label);
+				continue;
+			}
 			const char *why = start_output(e, S.cfg, path, false);
 			if (!why) used = e;
 			else dstr_catf(&tried, "%s%s: %s", tried.len ? "; " : "", e->label, why);
@@ -661,6 +685,7 @@ static void record(const char *path)
 	S.recording = true;
 	S.paused = S.stopping = false;
 	S.stop_reason = "";
+	S.family = used->family;
 	S.t_start = os_gettime_ns();
 	S.paused_ns = 0;
 	S.base_total = obs_get_total_frames();
@@ -733,8 +758,22 @@ static void finished(void)
 	}
 	S.recording = S.paused = S.stopping = false;
 	os_inhibit_sleep_set_active(S.inhibit, false);
-	release_output();
+	if (code != OBS_OUTPUT_ENCODE_ERROR) {
+		release_output();
+		ev_send(d);
+		return;
+	}
+	/* Nothing recorded yet: Bolo starts again with another encoder. */
+	bool empty = obs_output_get_total_frames(S.output) == 0;
+	obs_data_set_string(d, "failed_encoder", S.family);
+	obs_data_set_bool(d, "empty", empty);
+	bool ok = release_in_time(empty ? 500 : 5000);
 	ev_send(d);
+	if (!ok) {
+		blog(LOG_WARNING, "The encoder is stuck: ending the recorder");
+		fflush(NULL);
+		_exit(3); /* Bolo starts a new one */
+	}
 }
 
 /* ---------------------------------------------------------------- preview: a small JPEG, on OBS's graphics thread */
@@ -890,7 +929,12 @@ static double trial(const struct enc *e, uint32_t w, uint32_t h, int fps, int ma
 		obs_output_stop(S.output);
 		for (int i = 0; i < 100 && !f_stopped; i++) os_sleep_ms(50);
 		if (!f_stopped) obs_output_force_stop(S.output);
-		release_output();
+		if (bad >= 0) release_output();
+		else if (!release_in_time(3000)) {
+			ev_error("The %s encoder does not work here. Choose another one under Encoder settings", e->label);
+			fflush(NULL);
+			_exit(3);
+		}
 		f_stopped = false;
 	}
 	blog(LOG_INFO, "trial %s %ux%u %d fps: %s%.4f", e->id, v.output_width, v.output_height, fps, why ? why : "late ", bad);

@@ -13,6 +13,16 @@ def _output(*cmd):
     except (OSError, subprocess.SubprocessError): return ""
 
 
+_gpu_mb = None
+def gpu_memory_mb():
+    """Memory of the smallest NVIDIA card. Plenty when it can't be read, so nothing is held back."""
+    global _gpu_mb
+    if _gpu_mb is None:
+        rows = [int(x) for x in _output("nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits").split() if x.isdigit()]
+        _gpu_mb = min(rows) if rows else 1 << 20
+    return _gpu_mb
+
+
 def open_path(p):
     """Open a file or folder with its default program."""
     if WIN: os.startfile(p)

@@ -26,7 +26,7 @@ on("modules", fillDiscord); on("settings", fillDiscord);
 // [key, label, kind, help, extra]
 const ENG_SIMPLE = [
   ["model", "Model", "model", "large-v3 is the most accurate, turbo is nearly as good and about four times faster"],
-  ["language", "Spoken language", "lang", "For mixed Hindi and English, pick the one spoken most"],
+  ["language", "Spoken language", "lang", "Hinglish is Hindi and English mixed, written in English letters. It uses its own model"],
   ["live_model", "Live transcript", "model+off", "A small, fast model keeps up while you record"],
   ["device", "Run on", "select", "Automatic uses an NVIDIA graphics card when there is one", [["auto", "Automatic"], ["cuda", "Graphics card"], ["cpu", "Processor"]]],
 ];

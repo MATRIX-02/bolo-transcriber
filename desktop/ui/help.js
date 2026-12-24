@@ -12,7 +12,7 @@ const HELP = {
   import: { title: "Transcribing files and links", steps: [
     "Press <b>Import</b>, or drop files anywhere on the window. You can add many at once.",
     "Or paste a link from YouTube, Vimeo, X, Instagram, a podcast page and most video sites. Only the sound is downloaded unless you tick <b>Keep the video</b>.",
-    "Choose the language that is spoken most. <b>Auto-detect</b> is fine when there is only one.",
+    "Choose the language that is spoken. For Hindi mixed with English choose <b>Hinglish</b>. <b>Auto-detect</b> is fine when there is only one.",
     "Press <b>Transcribe</b>. Progress shows at the top of the Library. The text and subtitles are saved next to the original."],
     tips: ["You can keep adding files. They wait their turn.", "Only download what you have the right to use."] },
   viewer: { title: "Correcting a transcript", steps: [

@@ -1,5 +1,5 @@
 """Whisper transcription (single file, pyannote speakers, or per-speaker multitrack) and output files."""
-import os, site, json, time, shutil, threading, traceback
+import gc, os, site, sys, json, time, shutil, threading, traceback
 from . import config, osutil
 from .jobs import update, jobs_lock
 from .server import broadcast
@@ -19,15 +19,20 @@ _models, _models_lock = {}, threading.Lock()
 
 def get_model(name, eng=None):
     """(model, 'GPU'|'CPU'). name: catalog name, HF repo id, or local folder. Cached per (name, device, compute)."""
+    from .models import PINNED, repo_of
     eng = eng or config.engine_settings()
     dev, ct = eng["device"], eng["compute_type"]
+    card = osutil.gpu_memory_mb() < 6000
+    small = card or "hinglish" in name.lower()   # large-v3 in float16 leaves a 4 GB card no room to work
     key = (name, dev, ct)
     with _models_lock:
         if key in _models: return _models[key]
         kw = {"download_root": eng["models_dir"] or None}
-        tries = ([("cuda", "float16" if ct == "auto" else ct)] if dev in ("auto", "cuda") else []) + \
+        if repo_of(name) in PINNED: name = repo_of(name); kw["revision"] = PINNED[name]
+        tries = ([("cuda", ("int8_float16" if small else "float16") if ct == "auto" else ct)] if dev in ("auto", "cuda") else []) + \
                 ([("cpu", "int8" if ct == "auto" else ct)] if dev in ("auto", "cpu") else [])
         last = None
+        if card and dev != "cpu" and _models: _models.clear(); gc.collect()   # one model at a time fits
         for d, c in tries:
             try:
                 _models[key] = (WhisperModel(name, device=d, compute_type=c, **kw), "GPU" if d == "cuda" else "CPU")
@@ -40,17 +45,34 @@ def unload_models():
     with _models_lock: _models.clear()
 
 
+def free_gpu():
+    """Give back all graphics memory: the Whisper models and the speaker model."""
+    unload_models(); _diar.clear(); gc.collect()
+    if "torch" in sys.modules:
+        try: sys.modules["torch"].cuda.empty_cache()
+        except Exception: pass
+
+
+def gpu_failed(e):
+    s = str(e).lower()
+    return "out of memory" in s or "cuda" in s or "cublas" in s
+
+
+# What to do when the graphics card gives up (usually: out of memory): the same with less memory, then without the card.
+LESS = [{"compute_type": "int8", "batch_size": 1}, {"device": "cpu", "compute_type": "int8"}]
+
+
 _diar = {}
-def get_diar(pipeline_id):
-    if pipeline_id not in _diar:
+def get_diar(pipeline_id, cpu=False):
+    if (pipeline_id, cpu) not in _diar:
         import torch
         from pyannote.audio import Pipeline
         tok = config.secret("hf_token.txt")
         if not tok: raise RuntimeError("Identify speakers needs a Hugging Face token (Settings → Keys)")
         p = Pipeline.from_pretrained(pipeline_id, token=tok)
-        if torch.cuda.is_available(): p.to(torch.device("cuda"))
-        _diar.clear(); _diar[pipeline_id] = p
-    return _diar[pipeline_id]
+        if torch.cuda.is_available() and not cpu: p.to(torch.device("cuda"))
+        _diar.clear(); _diar[pipeline_id, cpu] = p
+    return _diar[pipeline_id, cpu]
 
 
 def diarize(audio, eng):
@@ -58,7 +80,7 @@ def diarize(audio, eng):
     kw = {}
     if eng["min_speakers"]: kw["min_speakers"] = int(eng["min_speakers"])
     if eng["max_speakers"]: kw["max_speakers"] = int(eng["max_speakers"])
-    out = get_diar(eng["diarization_pipeline"])({"waveform": torch.from_numpy(audio)[None], "sample_rate": 16000}, **kw)
+    out = get_diar(eng["diarization_pipeline"], eng["device"] == "cpu")({"waveform": torch.from_numpy(audio)[None], "sample_rate": 16000}, **kw)
     ann = getattr(out, "speaker_diarization", out)
     turns, names = [], {}
     for s, _, spk in ann.itertracks(yield_label=True):
@@ -108,7 +130,7 @@ def load_audio(path):
 
 
 def whisper_kw(eng, lang):
-    kw = {"language": lang or None, "beam_size": int(eng["beam_size"]), "temperature": float(eng["temperature"]),
+    kw = {"language": lang, "beam_size": int(eng["beam_size"]), "temperature": float(eng["temperature"]),
           "condition_on_previous_text": bool(eng["condition_on_previous_text"]),
           "initial_prompt": eng["initial_prompt"] or None}
     if eng["vad_filter"]:
@@ -142,6 +164,26 @@ def write_outputs(job):
     return base + (".srt" if fmt == "srt" else ".txt")
 
 
+def listen(model, name, audio, kw, eng, turns=None, gpu=False):
+    """model.transcribe for a whole recording. The Hinglish model gives no reliable times, which Whisper needs to find
+    its way through a long recording: it would skip speech. So the sound is cut at the pauses first."""
+    if "hinglish" not in name.lower(): return model.transcribe(audio, **kw)
+    from faster_whisper.vad import get_speech_timestamps, VadOptions
+    found = get_speech_timestamps(audio, VadOptions(threshold=float(eng["vad_threshold"]), min_silence_duration_ms=400,
+                                                    max_speech_duration_s=15, speech_pad_ms=200))
+    clips, longest = [], 8 if gpu or turns else 25   # every piece costs the same time, which counts without a graphics card
+    for c in found:
+        a, b = c["start"] / 16000, c["end"] / 16000
+        spk = who(a, b, turns) if turns else None
+        if clips and a - clips[-1]["end"] < 0.8 and b - clips[-1]["start"] <= longest and spk == clips[-1]["spk"]: clips[-1]["end"] = b
+        else: clips.append({"start": a, "end": b, "spk": spk})
+    if not clips: return iter(()), None
+    kw = {k: v for k, v in kw.items() if not k.startswith("vad_")}
+    return BatchedInferencePipeline(model=model).transcribe(
+        audio, vad_filter=False, clip_timestamps=[{"start": c["start"], "end": c["end"]} for c in clips],
+        batch_size=min(4, int(eng["batch_size"])), **kw)
+
+
 def tracks_manifest(path):
     """Per-speaker tracks recorded for this file: '<name>.tracks/' (v2) or '<name>.discord/' (v1)."""
     base = os.path.splitext(path)[0]
@@ -162,36 +204,40 @@ def run_multitrack(job, folder, manifest, eng):
         seen[u["name"]] = seen.get(u["name"], 0) + 1
         if seen[u["name"]] > 1: u["name"] = f'{u["name"]} ({seen[u["name"]]})'
     total = sum(u.get("spoken_s", 1) for u in users) or 1
-    update(job, status="loading", msg=f"Loading {job['model']}…", duration=manifest.get("duration_s"))
-    model, dev = get_model(job["model"], eng)
+    name, lang = config.whisper_choice(job["model"], job["language"])
+    update(job, status="loading", model=name, msg=f"Loading {name}…", duration=manifest.get("duration_s"))
+    model, dev = get_model(name, eng)
     t0, done, segs, removed, langs = time.time(), 0.0, [], 0, {}
     for i, u in enumerate(users, 1):
         update(job, status="transcribing", device=dev, msg=f"Transcribing {u['name']} ({i}/{len(users)}) on {dev}…")
         audio = load_audio(os.path.join(folder, u["file"]))
         tdur = len(audio) / 16000 or 1
-        kw = whisper_kw(eng, job["language"]); kw["vad_filter"] = True   # tracks are mostly silence
+        kw = whisper_kw(eng, lang); kw["vad_filter"] = True   # tracks are mostly silence
         turns = None
         # one track, several people (e.g. "Others" on a call). Needs ~30 s of speech: on less, one voice gets split.
         if u.get("diarize") and job.get("speakers") and u.get("spoken_s", 0) >= 30:
             update(job, status="diarizing", msg=f"Telling apart the voices in {u['name']}…")
             try: turns = diarize(audio, eng)
-            except Exception as e: print(f"diarize {u['name']} failed, keeping one label: {e}")
+            except Exception as e:
+                if gpu_failed(e) and eng["device"] != "cpu": raise   # run_job tries again with less
+                print(f"diarize {u['name']} failed, keeping one label: {e}")
             if turns and len({t[2] for t in turns}) < 2: turns = None
             update(job, status="transcribing", msg=f"Transcribing {u['name']} ({i}/{len(users)}) on {dev}…")
-        it, info = model.transcribe(audio, **kw)
+        it, info = listen(model, name, audio, kw, eng, turns, dev == "GPU")
         mine = []
         for s in it:
             if job.get("cancel"): raise RuntimeError("Cancelled")
             text = s.text.strip()
             if not text: continue
-            name = (who(s.start, s.end, turns) or u["name"]) if turns else u["name"]
-            mine.append((s.start, s.end, text, name))
-            broadcast({"type": "line", "id": job["id"], "line": f"[{ts(s.start)}] {name}: {text}"})
+            spk = (who(s.start, s.end, turns) or u["name"]) if turns else u["name"]
+            mine.append((s.start, s.end, text, spk))
+            broadcast({"type": "line", "id": job["id"], "line": f"[{ts(s.start)}] {spk}: {text}"})
             el = time.time() - t0
             p = min((done + u.get("spoken_s", 1) * min(s.end / tdur, 1)) / total, 1)
             update(job, progress=p, eta=(el / p - el) if p > 0.02 else None, elapsed=el)
         mine, r = clean(mine, eng); removed += r; segs += mine
-        langs[info.language] = langs.get(info.language, 0) + len(mine)
+        heard = "hinglish" if "hinglish" in name.lower() else info.language
+        langs[heard] = langs.get(heard, 0) + len(mine)
         done += u.get("spoken_s", 1)
     segs.sort(key=lambda s: (s[0], s[1]))
     spks = list(dict.fromkeys(s[3] for s in segs))
@@ -205,8 +251,17 @@ def run_multitrack(job, folder, manifest, eng):
 
 
 def run_job(job):
-    path = job["path"]
     eng = config.engine_settings()
+    for less in [*LESS, None]:
+        again = _run(job, eng, last=less is None or eng["device"] == "cpu")
+        if not again: return
+        free_gpu(); eng = {**eng, **less}
+        update(job, status="loading", progress=0, eta=None, msg="The graphics card ran out of memory. Trying again " + ("on the processor, which is slower…" if eng["device"] == "cpu" else "with less memory…"))
+
+
+def _run(job, eng, last):
+    """One attempt. True: the graphics card failed and it is worth another try."""
+    path = job["path"]
     try:
         md = tracks_manifest(path)
         if md: return run_multitrack(job, *md, eng)
@@ -218,19 +273,20 @@ def run_job(job):
             update(job, status="diarizing", msg="Identifying speakers…", duration=dur)
             turns = diarize(audio, eng)
             if job.get("cancel"): raise RuntimeError("Cancelled")
-        update(job, status="loading", msg=f"Loading {job['model']}…", duration=dur)
-        model, dev = get_model(job["model"], eng)
+        name, lang = config.whisper_choice(job["model"], job["language"])
+        update(job, status="loading", model=name, msg=f"Loading {name}…", duration=dur)
+        model, dev = get_model(name, eng)
         t0 = time.time()
-        kw = whisper_kw(eng, job["language"])
-        batched = job.get("batched", True) and not turns   # batched lines are too long to attribute to one speaker
+        kw = whisper_kw(eng, lang)
+        batched = job.get("batched", True) and not turns and "hinglish" not in name.lower()   # batched lines are too long to attribute to one speaker
         update(job, status="transcribing", device=dev,
                msg=f"Transcribing on {dev} · {job['model']} · beam {kw['beam_size']}" + (" · batched" if batched else ""))
         if batched:
             kw.pop("condition_on_previous_text", None)
             it, info = BatchedInferencePipeline(model=model).transcribe(
-                audio, batch_size=int(eng["batch_size"]) if dev == "GPU" else 4, **kw)
+                audio, batch_size=int(eng["batch_size"]) if dev == "GPU" and osutil.gpu_memory_mb() >= 6000 else min(4, int(eng["batch_size"])), **kw)
         else:
-            it, info = model.transcribe(audio, **kw)
+            it, info = listen(model, name, audio, kw, eng, turns, dev == "GPU")
         segs = []
         for s in it:
             if job.get("cancel"): raise RuntimeError("Cancelled")
@@ -247,10 +303,11 @@ def run_job(job):
             if s[3]: order.setdefault(s[3], f"Speaker {len(order) + 1}")
         segs = [(a, b, t, order.get(spk)) for a, b, t, spk in segs]
         spks = list(order.values())
-        with jobs_lock: job.update(segs=segs, lang_detected=info.language)
+        with jobs_lock: job.update(segs=segs, lang_detected="hinglish" if "hinglish" in name.lower() else info.language)
         out = write_outputs(job)
         msg = f"Done · {len(segs)} lines · {removed} glitch lines removed" + (f" · {len(spks)} speakers" if turns else "")
         update(job, status="done", progress=1, eta=0, elapsed=time.time() - t0, speakers_found=spks, msg=msg, out=out)
     except Exception as e:
         traceback.print_exc()
+        if gpu_failed(e) and not last and not job.get("cancel"): return True
         update(job, status="error", msg=str(e))

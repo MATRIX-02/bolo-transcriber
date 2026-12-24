@@ -9,7 +9,7 @@ use songbird::driver::{Channels, DecodeConfig, DecodeMode, SampleRate};
 use songbird::events::{CoreEvent, Event, EventContext, EventHandler as VoiceHandler};
 use songbird::SerenityInit;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,9 +27,14 @@ struct Bot {
     current: Arc<Mutex<Option<(GuildId, ChannelId)>>>,
     ctx: Arc<Mutex<Option<Context>>>,
     joining: Arc<tokio::sync::Mutex<()>>,
+    /// Counts up with every look at where to be, so that only the newest planned retry runs. GONE: the bot was
+    /// disconnected; whatever it still had planned must not touch the status of the one after it.
+    turn: Arc<AtomicU64>,
     /// Lines are wanted now: a recording or "live transcript only" is running.
     wanted: Arc<AtomicBool>,
 }
+
+const GONE: u64 = u64::MAX;
 
 #[derive(Default)]
 pub struct Discord {
@@ -54,7 +59,7 @@ impl Discord {
             sh: sh.clone(), rec, owners, live: settings::live_model(&sh) != "off",
             http: reqwest::Client::builder().timeout(Duration::from_secs(120)).build().unwrap(),
             names: Default::default(), ssrc: Default::default(), cutter: Default::default(), current: Default::default(), ctx: Default::default(),
-            joining: Default::default(), wanted,
+            joining: Default::default(), turn: Default::default(), wanted,
         };
         *self.bot.lock().unwrap() = Some(bot.clone());
         let voice_cfg = songbird::Config::default()
@@ -80,6 +85,7 @@ impl Discord {
         // leave voice cleanly first, so the bot doesn't linger in the channel after the session
         let bot = self.bot.lock().unwrap().take();
         if let Some(bot) = bot {
+            bot.turn.store(GONE, Ordering::SeqCst);
             let ctx = bot.ctx.lock().unwrap().clone();
             let cur = bot.current.lock().unwrap().take();
             if let (Some(ctx), Some((gid, _))) = (ctx, cur) {
@@ -95,6 +101,17 @@ impl Discord {
 }
 
 impl Bot {
+    fn gone(&self) -> bool { self.turn.load(Ordering::SeqCst) == GONE }
+
+    /// Change the shown status, unless this bot was disconnected in the meantime.
+    fn update(&self, f: impl FnOnce(&mut crate::state::Status)) { if !self.gone() { self.sh.update(f); } }
+
+    /// Look again in a while, unless something else makes the bot look before that.
+    fn retry(&self, ctx: &Context, after: Duration) {
+        let (me, c, turn) = (self.clone(), ctx.clone(), self.turn.load(Ordering::SeqCst));
+        tokio::spawn(async move { tokio::time::sleep(after).await; if me.turn.load(Ordering::SeqCst) == turn { me.follow(&c).await; } });
+    }
+
     fn name_of(&self, id: u64) -> String {
         self.names.lock().unwrap().get(&id).cloned().unwrap_or_else(|| id.to_string())
     }
@@ -130,16 +147,18 @@ impl Bot {
             }
         }
         people.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
-        self.sh.update(|s| s.discord.people = people);
+        self.update(|s| s.discord.people = people);
     }
 
-    /// Boxed so the retry paths can schedule ollow again (recursive async needs an explicit Send future).
+    /// Boxed so the retry paths can schedule follow again (recursive async needs an explicit Send future).
     fn follow<'a>(&'a self, ctx: &'a Context) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
         Box::pin(self.follow_inner(ctx))
     }
 
     async fn follow_inner(&self, ctx: &Context) {
         let _guard = self.joining.lock().await; // one join/leave at a time
+        let turn = self.turn.load(Ordering::SeqCst);
+        if turn == GONE || self.turn.compare_exchange(turn, turn + 1, Ordering::SeqCst, Ordering::SeqCst).is_err() { return; }
         let target = self.owner_channel(ctx);
         let cur = *self.current.lock().unwrap();
         tracing::info!(?target, ?cur, guilds = ctx.cache.guilds().len(), "follow");
@@ -152,7 +171,7 @@ impl Bot {
             *self.current.lock().unwrap() = None;
         }
         let Some((gid, cid)) = target else {
-            self.sh.update(|s| { s.discord.channel = None; s.discord.guild = None; s.discord.joining = None; s.discord.people.clear(); s.discord.error = None; });
+            self.update(|s| { s.discord.channel = None; s.discord.guild = None; s.discord.joining = None; s.discord.people.clear(); s.discord.error = None; });
             return;
         };
         // Discord silently ignores a join without these permissions: report instead of timing out.
@@ -170,13 +189,12 @@ impl Bot {
             (cname, g.name.clone(), missing)
         };
         if !missing.is_empty() {
-            let err = format!("Bot needs {} permission on #{cname}", missing.join(" + "));
-            self.sh.update(|s| { s.discord.error = Some(err); s.discord.channel = None; s.discord.joining = None; });
-            let (me, c) = (self.clone(), ctx.clone());
-            tokio::spawn(async move { tokio::time::sleep(Duration::from_secs(15)).await; me.follow(&c).await; });
+            let err = format!("The bot needs the permission {} in #{cname}", missing.join(" and "));
+            self.update(|s| { s.discord.error = Some(err); s.discord.channel = None; s.discord.joining = None; });
+            self.retry(ctx, Duration::from_secs(15));
             return;
         }
-        self.sh.update(|s| { s.discord.joining = Some(cname.clone()); s.discord.channel = None; s.discord.error = None; });
+        self.update(|s| { s.discord.joining = Some(cname.clone()); s.discord.channel = None; s.discord.error = None; });
         tracing::info!(%gid, %cid, "joining voice");
         // Attach handlers BEFORE joining: Discord announces each person's audio stream (SSRC -> user) right as
         // we connect, and missing that means their audio can't be attributed.
@@ -191,8 +209,9 @@ impl Bot {
         match tokio::time::timeout(Duration::from_secs(20), manager.join(gid, cid)).await {
             Ok(Ok(call)) => {
                 { let _ = call.lock().await.mute(true).await; }
+                if self.gone() { let _ = manager.remove(gid).await; return; } // disconnected while joining
                 *self.current.lock().unwrap() = Some((gid, cid));
-                self.sh.update(|s| { s.discord.channel = Some(cname.clone()); s.discord.guild = Some(gname.clone()); s.discord.joining = None; s.discord.error = None; });
+                self.update(|s| { s.discord.channel = Some(cname.clone()); s.discord.guild = Some(gname.clone()); s.discord.joining = None; s.discord.error = None; });
                 self.refresh_people(ctx);
             }
             Ok(Err(e)) => self.join_failed(ctx, &manager, gid, &cname, e.to_string()).await,
@@ -203,9 +222,8 @@ impl Bot {
     async fn join_failed(&self, ctx: &Context, manager: &songbird::Songbird, gid: GuildId, cname: &str, why: String) {
         tracing::warn!(%gid, cname, why, "voice join failed");
         let _ = manager.remove(gid).await;
-        self.sh.update(|s| { s.discord.joining = None; s.discord.channel = None; s.discord.error = Some(format!("Could not connect to #{cname} ({why}) - retrying")); });
-        let (me, c) = (self.clone(), ctx.clone());
-        tokio::spawn(async move { tokio::time::sleep(Duration::from_secs(15)).await; me.follow(&c).await; });
+        self.update(|s| { s.discord.joining = None; s.discord.channel = None; s.discord.error = Some(format!("Could not join #{cname}, trying again")); });
+        self.retry(ctx, Duration::from_secs(15));
     }
 }
 
@@ -214,10 +232,9 @@ impl SerenityHandler for Bot {
     async fn ready(&self, ctx: Context, ready: Ready) {
         *self.ctx.lock().unwrap() = Some(ctx.clone());
         let name = ready.user.name.clone();
-        self.sh.update(|s| { s.discord.state = "online".into(); s.discord.bot = Some(name); s.discord.error = None; s.discord.detail = None; });
+        self.update(|s| { s.discord.state = "online".into(); s.discord.bot = Some(name); s.discord.error = None; s.discord.detail = None; });
         // guild data (voice states) arrives just after READY
-        let me = self.clone();
-        tokio::spawn(async move { tokio::time::sleep(Duration::from_secs(2)).await; me.follow(&ctx).await; });
+        self.retry(&ctx, Duration::from_secs(2));
     }
 
     async fn voice_state_update(&self, ctx: Context, _old: Option<VoiceState>, new: VoiceState) {
@@ -280,7 +297,7 @@ impl VoiceHandler for Receiver {
                 let mut talking: Vec<String> = talking.into_iter().collect();
                 talking.sort();
                 let tracks = b.rec.tracks();
-                b.sh.update(|s| { s.discord.speaking = talking; s.discord.tracks = tracks; });
+                b.update(|s| { s.discord.speaking = talking; s.discord.tracks = tracks; });
             }
             EventContext::DriverDisconnect(_) => {
                 {
@@ -288,11 +305,8 @@ impl VoiceHandler for Receiver {
                     if *cur != Some(self.at) { return None; } // an old call we already left
                     *cur = None;
                 }
-                b.sh.update(|s| { s.discord.channel = None; s.discord.speaking.clear(); });
-                if let Some(ctx) = b.ctx.lock().unwrap().clone() {
-                    let me = b.clone();
-                    tokio::spawn(async move { tokio::time::sleep(Duration::from_secs(3)).await; me.follow(&ctx).await; });
-                }
+                b.update(|s| { s.discord.channel = None; s.discord.speaking.clear(); });
+                if let Some(ctx) = b.ctx.lock().unwrap().clone() { b.retry(&ctx, Duration::from_secs(3)); }
             }
             _ => {}
         }

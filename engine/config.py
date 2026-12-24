@@ -67,6 +67,13 @@ def engine_settings(c=None):
     return s
 
 
+def whisper_choice(model, language):
+    """(model, Whisper's language code) for what the user chose. Whisper knows no Hinglish: that is a model of its own,
+    which writes Hindi in English letters and has to be told the language is English."""
+    if language == "hinglish" and "hinglish" not in model.lower(): model = "hinglish"
+    return (model, "en") if "hinglish" in model.lower() else (model, language or None)
+
+
 def modules(c=None):
     c = c if c is not None else load_cfg()
     m = copy.deepcopy(MODULE_DEFAULTS)

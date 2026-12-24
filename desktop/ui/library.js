@@ -15,7 +15,7 @@ function renderLibrary() {
     const g = q ? "Titles and people" : dayLabel(x.created);
     if (g !== group) { group = g; box.append(el("h2", "sect", g)); list = el("div", "panel list"); box.append(list); }
     const c = el("div", "lib"), info = el("div"), cues = el("div", "cues"), d = new Date(x.created * 1000); c.tabIndex = 0; c.setAttribute("role", "button"); info.style.minWidth = 0;
-    info.append(el("div", "name", x.name)); x.speakers.slice(0, 5).forEach(s => cues.append(chip(s))); if (x.speakers.length > 5) cues.append(el("span", "meta", `and ${x.speakers.length - 5} more`));
+    const nm = el("div", "name", x.name); nm.title = x.name; info.append(nm); x.speakers.slice(0, 5).forEach(s => cues.append(chip(s))); if (x.speakers.length > 5) cues.append(el("span", "meta", `and ${x.speakers.length - 5} more`));
     if (!x.speakers.length) cues.append(el("span", "meta", `${x.lines} lines`)); info.append(cues);
     c.append(info, el("span", "meta", fmtDur(x.duration)), el("span", "meta", d.toLocaleString([], g === "Today" || g === "Yesterday" ? { timeStyle: "short" } : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })), icon("next"));
     c.onclick = () => openViewer(x.path); c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openViewer(x.path); } }; list.append(c);

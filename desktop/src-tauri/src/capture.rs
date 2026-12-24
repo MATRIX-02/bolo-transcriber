@@ -41,6 +41,10 @@ struct Inner {
     record_when_ready: bool,
     /// "quit" was sent; the program is finishing.
     quitting: bool,
+    /// Encoders that failed on the first picture: not used again until Bolo is restarted.
+    skip: Vec<String>,
+    /// Start again, with another encoder, as soon as the program has ended.
+    again: bool,
 }
 
 #[derive(Default, Clone)]
@@ -185,10 +189,15 @@ impl Capture {
 
     /// The program ended. Asked to: fine. While recording: keep what is there and say so.
     fn gone(&self, sh: &Shared) {
-        let (child, rec) = { let mut i = self.inner.lock().unwrap(); i.stdin = None; i.hello = None; i.quitting = false; (i.child.take(), i.rec.take()) };
+        let (child, rec, again) = { let mut i = self.inner.lock().unwrap(); i.stdin = None; i.hello = None; i.quitting = false; (i.child.take(), i.rec.take(), std::mem::take(&mut i.again)) };
         if let Some(mut c) = child { let _ = c.wait(); }
-        let was = sh.status().capture.state;
-        sh.update(|s| s.capture = CaptureStatus { state: "off".into(), ..Default::default() });
+        if again {
+            let r = self.start(sh, rec).and_then(|_| { self.inner.lock().unwrap().record_when_ready = true; self.open(sh, false) });
+            if let Err(e) = r { sh.update(|s| { s.capture.state = "off".into(); s.capture.error = Some(e); }); }
+            return;
+        }
+        let (was, error) = { let c = sh.status().capture; (c.state, c.error) };
+        sh.update(|s| s.capture = CaptureStatus { state: "off".into(), error, ..Default::default() });
         if matches!(was.as_str(), "recording" | "paused" | "saving") {
             let file = std::fs::read_to_string(marker(sh)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|v| text(&v, "path"));
             let _ = std::fs::remove_file(marker(sh));
@@ -243,6 +252,23 @@ impl Capture {
             "stopped" => {
                 let _ = std::fs::remove_file(marker(sh));
                 let path = text(&ev, "path");
+                let failed = text(&ev, "failed_encoder");
+                if !failed.is_empty() {
+                    let mut i = self.inner.lock().unwrap();
+                    let new = !i.skip.contains(&failed);
+                    if new { i.skip.push(failed.clone()); }
+                    if ev["empty"] == true && new {
+                        tracing::warn!("the encoder {failed} failed on the first picture: trying another one");
+                        // the program is replaced, not reused: the failure can leave it stuck
+                        i.again = true;
+                        if let Some(c) = i.child.as_mut() { let _ = c.kill(); }
+                        if let Some(rec) = &i.rec { rec.discard(); }
+                        drop(i);
+                        let _ = std::fs::remove_file(&path); // holds no picture
+                        sh.update(|s| s.capture.state = "starting".into());
+                        return;
+                    }
+                }
                 let error = ev["error"].as_str().map(|e| match ev["detail"].as_str() { Some(d) => format!("{e} ({d})"), None => e.to_string() })
                     .or_else(|| (ev["reason"] == "disk").then(|| "The disk was almost full, so the recording was stopped and saved".to_string()));
                 if let Some(rec) = &self.inner.lock().unwrap().rec { rec.end(Some(path).filter(|p| Path::new(p).is_file())); }
@@ -305,7 +331,9 @@ impl Capture {
             let key = if modules::get(sh)["capture"]["source"] == "window" { "token_window" } else { "token_screen" };
             modules::set(sh, "capture", &json!({ key: "" })).map_err(|e| e.to_string())?;
         }
-        self.send(open_config(sh))
+        let mut c = open_config(sh);
+        c["skip"] = json!(self.inner.lock().unwrap().skip.join(","));
+        self.send(c)
     }
 
     pub fn record(&self, sh: &Shared) -> Result<(), String> {
