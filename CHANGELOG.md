@@ -6,9 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-24
+
 ### Added
-- **Linux**: AppImage, `.deb` and `.rpm`. Meetings · Any app records the computer's sound through PipeWire or PulseAudio, and NVIDIA GPUs are used like on Windows.
-- **macOS** (14.2+, Apple silicon): `.dmg`, not notarized. Transcription runs on the CPU.
+- **Linux**: installers for Ubuntu and Debian (`.deb`), Fedora (`.rpm`) and Arch (`.pkg.tar.zst`), and an AppImage that runs without installing. Meetings · Any app records the computer's sound through PipeWire or PulseAudio, and NVIDIA GPUs are used like on Windows.
+- **macOS** (14.2+, Apple silicon): Bolo can be built on a Mac; there is no download yet. Transcription runs on the CPU.
 - **Updates in the app**: About shows when a new version is out, then downloads, checks its signature, installs it and restarts. Never during a recording or a transcription.
 - **Bolo's own screen recorder** (Linux, beta): Meetings can record without OBS. It uses OBS's engine: MP4 that stays playable after a crash, NVIDIA / AMD / Intel or processor encoding, a screen or a single window, an optional webcam in the corner, a preview, pause, and separate sound tracks for you and the others. OBS stays the default; choose Bolo on the Meetings page.
 - **Choose for me**: tests this computer and picks the encoder, size and frame rate for the recorder.
@@ -82,7 +84,8 @@ The desktop app: modular, any-AI, installable.
 - Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
 - Discord + OBS agent recording each speaker on their own track for exact names.
 
-[Unreleased]: ../../compare/v2.2.0...HEAD
+[Unreleased]: ../../compare/v2.3.0...HEAD
+[2.3.0]: ../../releases/tag/v2.3.0
 [2.2.0]: ../../releases/tag/v2.2.0
 [2.1.0]: ../../releases/tag/v2.1.0
 [2.0.0]: ../../releases/tag/v2.0.0
