@@ -97,7 +97,9 @@ class H(BaseHTTPRequestHandler):
 
 
 def make_server():
-    ThreadingHTTPServer.allow_reuse_address = False  # on Windows reuse lets two copies share a port
+    # On Windows, reuse lets two copies share a port. Elsewhere it only skips the minute the system keeps the port
+    # after the last run, which would leave the engine unavailable after a restart or an update.
+    ThreadingHTTPServer.allow_reuse_address = os.name != "nt"
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     srv.daemon_threads = True
     return srv

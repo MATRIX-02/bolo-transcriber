@@ -12,7 +12,7 @@ torch>=2.8; sys_platform != "linux"
 torchaudio>=2.8,<2.11; sys_platform == "linux"
 torchaudio>=2.8; sys_platform != "linux"
 pyannote.audio>=4.0,<5
-av>=14
+av>=14,<19
 numpy>=1.26
 huggingface_hub>=0.30
 anthropic>=1

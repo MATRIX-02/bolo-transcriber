@@ -159,7 +159,7 @@ def _pdf(path, title, when, lang, notes, lines):
         if os.path.isfile(p):
             try: pdf.add_font(f"fb{i}", "", p); fb.append(f"fb{i}")
             except Exception: pass
-    if fb: pdf.set_fallback_fonts(fb)
+    if fb: pdf.set_fallback_fonts(fb, exact_match=False)   # headings too: these fonts have no bold here
     W = pdf.epw
     _mc = pdf.multi_cell
     pdf.multi_cell = lambda w, h, txt, **kw: _mc(w, h, txt, new_x="LMARGIN", new_y="NEXT", **kw)   # one block per line
