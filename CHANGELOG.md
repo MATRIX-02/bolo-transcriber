@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-24
+
+### Added
+- **Hinglish** as a spoken language: Hindi and English mixed, written in English letters. Whisper itself has no Hinglish, so Bolo uses a model made for it (Oriserve's Whisper-Hindi2Hinglish-Apex, 0.8 GB). It downloads when you choose the language.
+
+### Fixed
+- A transcription no longer fails when the graphics card runs out of memory. Cards with less than 6 GB use a smaller form of the model, and if memory still runs out Bolo tries again with less, then on the processor. The live transcript recovers too.
+- On Linux, if the chosen video encoder fails as a recording starts, Bolo starts again with another encoder and says so. Before, it looked as if it was recording, saved no picture, and Stop did nothing.
+- Long messages no longer push their button out of view: "Disconnect" and "Connect now" under Other people, and "Try again" in the preview in a small window.
+- Names from Discord no longer keep showing that the bot could not join after it has joined. A bot that was disconnected went on retrying in the background.
+- Microphones and headphones of every sound format work. 24-bit ones, such as many USB headsets, were refused with "Unsupported audio format I24".
+
 ## [2.4.0] - 2026-12-24
 
 ### Changed
@@ -99,7 +111,8 @@ The desktop app: modular, any-AI, installable.
 - Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
 - Discord + OBS agent recording each speaker on their own track for exact names.
 
-[Unreleased]: ../../compare/v2.4.0...HEAD
+[Unreleased]: ../../compare/v2.4.1...HEAD
+[2.4.1]: ../../releases/tag/v2.4.1
 [2.4.0]: ../../releases/tag/v2.4.0
 [2.3.0]: ../../releases/tag/v2.3.0
 [2.2.0]: ../../releases/tag/v2.2.0

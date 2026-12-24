@@ -1,6 +1,6 @@
 [package]
 name = "transcriber"
-version = "2.4.0"
+version = "2.4.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "Transcriber: local Whisper transcription with exact speaker names"
