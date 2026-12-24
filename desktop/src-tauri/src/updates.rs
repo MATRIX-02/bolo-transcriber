@@ -20,14 +20,36 @@ pub struct Info {
 #[derive(Clone, Serialize)]
 struct Progress { done: u64, total: Option<u64> }
 
+/// Installed by the Arch package (desktop/scripts/arch-package.sh)? Its program is the .deb's, so the updater plugin
+/// would take it for one and call dpkg.
+fn pacman(handle: &AppHandle) -> bool {
+    cfg!(target_os = "linux") && handle.path().resource_dir().ok()
+        .and_then(|d| std::fs::read_to_string(d.join("installer")).ok()).is_some_and(|s| s.trim() == "pacman")
+}
+
+/// Asks for the administrator password in a window. `bytes` were checked against the signature by the download.
+fn pacman_install(dir: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let file = dir.join("bolo-update.pkg.tar.zst");
+    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    let r = crate::platform::command("pkexec").args(["pacman", "-U", "--noconfirm"]).arg(&file).output();
+    let _ = std::fs::remove_file(&file);
+    let r = r.map_err(|e| format!("could not run pkexec: {e}"))?;
+    match r.status.code() {
+        Some(0) => Ok(()),
+        Some(126 | 127) => Err("the administrator password was not given".into()),
+        _ => Err(String::from_utf8_lossy(&r.stderr).trim().to_string()),
+    }
+}
+
 fn installable() -> bool { !cfg!(debug_assertions) && tauri::utils::platform::bundle_type().is_some() }
 
 async fn find(handle: &AppHandle) -> Result<Option<Update>, String> {
     let h = handle.clone();
     // Windows only: the installer replaces the running app, which exits here
-    let updater = handle.updater_builder().timeout(std::time::Duration::from_secs(20))
-        .on_before_exit(move || { h.state::<App>().engine.kill(); h.cleanup_before_exit(); })
-        .build().map_err(|e| e.to_string())?;
+    let mut builder = handle.updater_builder().timeout(std::time::Duration::from_secs(20))
+        .on_before_exit(move || { h.state::<App>().engine.kill(); h.cleanup_before_exit(); });
+    if pacman(handle) { builder = builder.target(format!("linux-{}-pacman", std::env::consts::ARCH)); }
+    let updater = builder.build().map_err(|e| e.to_string())?;
     updater.check().await.map_err(|e| match e {
         Error::ReleaseNotFound => "The latest release has no update information. Try again later, or look on GitHub.".into(),
         Error::TargetNotFound(_) | Error::TargetsNotFound(_) => "The latest release has no package for this system yet.".into(),
@@ -76,8 +98,12 @@ async fn install(handle: &AppHandle) -> Result<(), String> {
         if done - shown > 500_000 || Some(done) == total { shown = done; let _ = handle.emit("update_progress", Progress { done, total }); }
     }, || {}).await.map_err(|e| format!("The download failed: {e}"))?;
     in_use(handle)?; // one may have been started meanwhile
-    // .deb/.rpm ask for the administrator password here, so this can take a while
-    tauri::async_runtime::spawn_blocking(move || update.install(bytes)).await.map_err(|e| e.to_string())?
+    // Linux packages ask for the administrator password here, so this can take a while
+    let arch = pacman(handle).then(|| handle.state::<App>().sh.file(""));
+    tauri::async_runtime::spawn_blocking(move || match arch {
+        Some(dir) => pacman_install(&dir, &bytes),
+        None => update.install(bytes).map_err(|e| e.to_string()),
+    }).await.map_err(|e| e.to_string())?
         .map_err(|e| format!("Could not install the update: {e}"))?;
     handle.state::<App>().engine.kill();
     handle.restart()

@@ -5,6 +5,7 @@ name: Release
 # The release stays a draft until every package is there, so nobody is offered a half-finished one.
 #
 # Needs the repository secret TAURI_SIGNING_PRIVATE_KEY: installed copies only accept updates signed with it.
+# Without it this workflow does nothing, and the release is built, signed and uploaded by hand.
 on:
   push:
     tags: ["v*.*.*"]
@@ -24,15 +25,18 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Check the tag and the signing key
+        id: check
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           v=$(jq -r .version desktop/src-tauri/tauri.conf.json)
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "::error::Tag $GITHUB_REF_NAME does not match app version $v"; exit 1; }
-          [ -n "$KEY" ] || { echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is missing"; exit 1; }
+          if [ -n "$KEY" ]; then echo "key=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No secret TAURI_SIGNING_PRIVATE_KEY: release $GITHUB_REF_NAME has to be built and uploaded by hand"; fi
 
       - name: Draft release with the notes from CHANGELOG.md
         id: release
+        if: steps.check.outputs.key
         run: |
           v=${GITHUB_REF_NAME#v}
           awk -v head="## [$v]" 'index($0, "## [") == 1 { on = index($0, head) == 1; next } on' CHANGELOG.md > notes.md
@@ -42,7 +46,10 @@ jobs:
           ---
           **Install**
           - **Windows:** \`Bolo_${v}_x64-setup.exe\` (no admin needed).
-          - **Linux:** \`Bolo_${v}_amd64.AppImage\` (any distribution: make it executable and run it), or the \`.deb\` / \`.rpm\`.
+          - **Ubuntu, Debian, Mint:** \`Bolo_${v}_amd64.deb\`
+          - **Fedora:** \`Bolo-${v}-1.x86_64.rpm\`
+          - **Arch, CachyOS, Manjaro:** \`sudo pacman -U bolo-transcriber-${v}-1-x86_64.pkg.tar.zst\`
+          - **Any other Linux:** \`Bolo_${v}_amd64.AppImage\` runs without installing (make it executable first).
 
           Both need Python 3.10-3.12; then click *Install engine requirements* on the app's About page. Already installed? Update from **About** in the app.
           END
@@ -52,6 +59,7 @@ jobs:
 
   build:
     needs: draft
+    if: needs.draft.outputs.id
     strategy:
       fail-fast: false
       matrix:
@@ -80,6 +88,19 @@ jobs:
           releaseId: ${{ needs.draft.outputs.id }}
           args: --config src-tauri/tauri.release.conf.json ${{ runner.os == 'Linux' && '--config src-tauri/tauri.recorder.conf.json' || '' }}
           uploadUpdaterJson: false # the publish job writes it, once, for all systems
+
+      # The Arch package holds the same files as the .deb: a few seconds, nothing is compiled.
+      - if: runner.os == 'Linux'
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          pkg=$(bash scripts/arch-package.sh src-tauri/target/release/bundle/deb/*.deb .)
+          npx tauri signer sign --app-version "${GITHUB_REF_NAME#v}" "$pkg" # the updater insists on the version
+          mv "$pkg.sig" "$pkg.minisig" # pacman would take a .sig for a PGP signature and refuse the package
+          gh release upload "$GITHUB_REF_NAME" "$pkg" "$pkg.minisig" --clobber
 
   publish:
     needs: [draft, build]

@@ -1,6 +1,6 @@
 // Writes latest.json, the file installed copies of Bolo read to find updates, from the signed packages attached to
 // a GitHub release, and attaches it to that release. The Release workflow runs it; run it again by hand after
-// adding packages built elsewhere (each needs its .sig file next to it):
+// adding packages built elsewhere (each needs its signature file next to it):
 //
 //   node desktop/scripts/latest-json.mjs v2.3.0
 //
@@ -16,6 +16,7 @@ const TARGETS = [
   [/_amd64\.AppImage$/, "linux-x86_64-appimage"],
   [/_amd64\.deb$/, "linux-x86_64-deb"],
   [/\.x86_64\.rpm$/, "linux-x86_64-rpm"],
+  [/-x86_64\.pkg\.tar\.zst$/, "linux-x86_64-pacman"], // our own name for it, see src-tauri/src/updates.rs
   [/_aarch64\.app\.tar\.gz$/, "darwin-aarch64-app"],
 ];
 
@@ -31,10 +32,11 @@ const platforms = {};
 for (const [pattern, target] of TARGETS) {
   const name = names.find(n => pattern.test(n));
   if (!name) { console.log(`- ${target}: no package in this release`); continue; }
-  if (!names.includes(name + ".sig")) throw new Error(`${name} has no .sig file: it was built without the signing key`);
-  gh("release", "download", tag, "--dir", dir, "--pattern", name + ".sig");
+  const sig = name + (name.endsWith(".pkg.tar.zst") ? ".minisig" : ".sig"); // pacman takes a .sig for a PGP signature
+  if (!names.includes(sig)) throw new Error(`${name} has no ${sig}: it was built without the signing key`);
+  gh("release", "download", tag, "--dir", dir, "--pattern", sig);
   platforms[target] = {
-    signature: readFileSync(join(dir, name + ".sig"), "utf8").trim(),
+    signature: readFileSync(join(dir, sig), "utf8").trim(),
     url: `https://github.com/${nameWithOwner}/releases/download/${tag}/${encodeURIComponent(name)}`,
   };
   console.log(`+ ${target}: ${name}`);

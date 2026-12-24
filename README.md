@@ -15,21 +15,23 @@ A free, open-source desktop app for local Whisper transcription, for Windows, Li
 
 ### Linux
 
-1. Install **Python 3.10-3.12** and **ffmpeg** with your package manager (Debian and Ubuntu also need `python3-venv`).
-2. From the [latest release](../../releases/latest), either:
-   - download `Bolo_x.y.z_amd64.AppImage`, make it executable and run it (any distribution from Ubuntu 22.04's age on), or
-   - install the `.deb` (Debian, Ubuntu) or `.rpm` (Fedora).
+1. Download the package for your system from the [latest release](../../releases/latest) and install it. It adds Bolo to the app menu and brings what it needs along.
+   - **Ubuntu, Debian, Mint:** `sudo apt install ./Bolo_x.y.z_amd64.deb`
+   - **Fedora:** `sudo dnf install ./Bolo-x.y.z-1.x86_64.rpm`
+   - **Arch, CachyOS, Manjaro:** `sudo pacman -U bolo-transcriber-x.y.z-1-x86_64.pkg.tar.zst`
+   - **Any other** (from Ubuntu 22.04's age on), or without installing: make `Bolo_x.y.z_amd64.AppImage` executable and run it. Install **ffmpeg** yourself.
+2. The engine needs **Python 3.10-3.12**. If your system's `python3` is newer, install one of these next to it (on Arch: `python312` from the AUR).
 3. Open **About** and click **Install engine requirements**. The packages go into Bolo's own environment (`~/.local/share/Transcriber/venv`), not the system Python.
 4. NVIDIA GPU: the proprietary driver is enough; the CUDA libraries come with step 3.
 
 *Meetings · Any app* needs PipeWire (with `pipewire-pulse`) or PulseAudio, which nearly every desktop has. On GNOME the tray icon needs the AppIndicator extension; without it, open Bolo again to bring a hidden window back.
 
-**Updates:** the AppImage, `.deb` and Windows installer update from **About** in the app. Versions up to 2.2.0 have no updater: install the next one by hand once.
+**Updates:** the Windows installer, all Linux packages and the AppImage update from **About** in the app. Versions up to 2.2.0 have no updater: install the next one by hand once.
 
 ### macOS (14.2 or later, Apple silicon)
 
 1. Install **Python 3.12** from python.org or `brew install python@3.12`, and `brew install ffmpeg`.
-2. Open the `.dmg` from the [latest release](../../releases/latest) and drag Bolo to Applications. Bolo is not notarized by Apple: the first time, macOS blocks it; allow it in **System Settings → Privacy & Security → Open Anyway**.
+2. There is no download for the Mac yet: build the `.dmg` on a Mac ([For developers](#for-developers)), open it and drag Bolo to Applications. Bolo is not notarized by Apple: the first time, macOS blocks it; allow it in **System Settings → Privacy & Security → Open Anyway**.
 3. Open **About** and click **Install engine requirements**.
 
 Transcription runs on the CPU on a Mac. macOS asks for microphone and system audio access when you start a *Meetings · Any app* session.
@@ -79,7 +81,7 @@ Uninstalling leaves this folder in place.
   help topics are in `help.js`).
 - Dev run: `cd desktop\src-tauri && cargo build`, then `target\debug\transcriber.exe`. In development the checkout folder is both the code and the data folder. CMake from the VS Build Tools must be on PATH (for libopus).
 - What differs per system is in `desktop/src-tauri/src/platform.rs`, `engine/osutil.py` and `desktop/src-tauri/tauri.<system>.conf.json`.
-- Installers: `cd desktop && npm ci && npx tauri build` builds the ones for the system you are on, in `desktop/src-tauri/target/release/bundle/`: NSIS on Windows; AppImage, deb and rpm on Linux; app and dmg on macOS (only buildable on a Mac).
+- Installers: `cd desktop && npm ci && npx tauri build` builds the ones for the system you are on, in `desktop/src-tauri/target/release/bundle/`: NSIS on Windows; AppImage, deb and rpm on Linux (`desktop/scripts/arch-package.sh <the .deb>` then makes the Arch package); app and dmg on macOS (only buildable on a Mac).
 - Bolo's screen recorder (Linux): `recorder/bolo-recorder.c`, a small program on libobs that Bolo runs and talks to in JSON lines. `recorder/build.sh` builds it in Docker (about 5 minutes the first time); development builds use `recorder/dist` directly. To put it in the packages, add `--config src-tauri/tauri.recorder.conf.json` to the build command. Without it, the packages work but only offer OBS.
 - Linux build libraries: see `.github/actions/desktop-setup/action.yml`. Build release AppImages on the oldest distribution you want to support, as CI does (Ubuntu 22.04): they don't run on systems older than the one they were built on.
 
@@ -92,7 +94,7 @@ Versions follow [SemVer](https://semver.org/). Notes go in [CHANGELOG.md](CHANGE
 3. Commit (`chore(release): vx.y.z`), then tag and push: `git tag -a vx.y.z -m "vx.y.z" && git push --follow-tags`.
 4. The **Release** workflow builds the Windows and Linux packages on GitHub, signs them for the in-app updater and publishes the release with the changelog notes. The macOS build is off; build it by hand on a Mac. **CI** runs on every push and pull request, on Windows only.
 
-Updates are signed. The workflow needs the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; its public half is in `tauri.conf.json`. Keep a backup of the key and never commit it: if it is lost, installed copies can no longer update themselves.
+Updates are signed. The workflow needs the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; its public half is in `tauri.conf.json`. Without that secret the workflow stops right away, and you build, sign and upload the packages by hand, then run `node desktop/scripts/latest-json.mjs vx.y.z`. Keep a backup of the key and never commit it: if it is lost, installed copies can no longer update themselves.
 
 ## License
 
