@@ -103,6 +103,36 @@ fn dname(d: &cpal::Device) -> String { d.description().map(|x| x.name().to_strin
 /// PulseAudio/PipeWire list "what this output plays" as an input called `<output>.monitor`: not a microphone.
 fn is_monitor(d: &cpal::Device) -> bool { cfg!(target_os = "linux") && d.id().is_ok_and(|i| i.id().ends_with(".monitor")) }
 
+fn device_id(d: &cpal::Device) -> String { d.id().map(|i| i.id().to_string()).unwrap_or_default() }
+
+/// The chosen microphone if it is there, else the system's default one.
+fn pick_mic(host: &cpal::Host, want: &str) -> Option<cpal::Device> {
+    (!want.is_empty()).then(|| host.input_devices().ok()?.find(|d| !is_monitor(d) && dname(d) == want)).flatten()
+        .or_else(|| host.default_input_device())
+}
+
+/// The microphone as the sound system names it, for the screen recorder; "default" when none was chosen.
+pub fn mic_id(sh: &Shared) -> String {
+    let want = modules::get(sh)["recorder"]["mic"].as_str().unwrap_or("").to_string();
+    if want.is_empty() { return "default".into(); }
+    pick_mic(&cpal::default_host(), &want).map(|d| device_id(&d)).filter(|s| !s.is_empty()).unwrap_or_else(|| "default".into())
+}
+
+/// Tells the capture thread when headphones or a microphone are plugged in, removed or switched. Asking the
+/// sound system can block for a moment, so this has its own thread. Ends with the receiver.
+fn watch_devices(want: String, mut now: [String; 2], tx: mpsc::Sender<()>, stop: Arc<AtomicBool>) {
+    std::thread::spawn(move || {
+      let mut host = cpal::default_host();
+      while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(1500));
+        let ids = [pick_mic(&host, &want), host.default_output_device()].map(|d| d.map(|d| device_id(&d)).unwrap_or_default());
+        // with nothing plugged in there is nothing to switch to: keep waiting
+        if ids.iter().any(|i| i.is_empty()) { host = cpal::default_host(); continue; } // or the sound server restarted
+        if ids != now { now = ids; if tx.send(()).is_err() { return; } }
+      }
+    });
+}
+
 /// The device to capture to hear what `spk` plays: its monitor on Linux, elsewhere the output itself.
 fn loopback_of(host: &cpal::Host, spk: &cpal::Device) -> Result<cpal::Device, String> {
     if !cfg!(target_os = "linux") { return Ok(spk.clone()); }
@@ -158,9 +188,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let cfg = modules::get(&sh)["recorder"].clone();
     let host = cpal::default_host();
     let want = cfg["mic"].as_str().unwrap_or("").to_string();
-    let mic = (!want.is_empty()).then(|| host.input_devices().ok()?.find(|d| !is_monitor(d) && dname(d) == want)).flatten()
-        .or_else(|| host.default_input_device());
-    let Some(mic) = mic else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in your sound settings.".into())); return };
+    let Some(mic) = pick_mic(&host, &want) else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in your sound settings.".into())); return };
     let Some(spk) = host.default_output_device() else { let _ = ready.send(Err("No speaker/headphone output found to record the other people from.".into())); return };
 
     let my_name = settings::load_config(&sh).get("my_name").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
@@ -169,7 +197,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
 
     let (bm, bs): (Buf, Buf) = Default::default();
     let opened = open(&mic, false, bm.clone()).and_then(|m| loopback_of(&host, &spk).and_then(|l| open(&l, true, bs.clone())).map(|s| (m, s)));
-    let ((ms, mrate), (ss, srate)) = match opened { Ok(x) => x, Err(e) => { let _ = ready.send(Err(e)); return; } };
+    let ((mut ms, mrate), (mut ss, srate)) = match opened { Ok(x) => x, Err(e) => { let _ = ready.send(Err(e)); return; } };
     if let Err(e) = ms.play().and(ss.play()) { let _ = ready.send(Err(format!("Could not start audio capture: {e}"))); return; }
 
     let side = |name: String, buf: Buf, rate: u32, min_rms: f32| Side {
@@ -182,6 +210,9 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let mut cutter = LiveCutter::at(RATE, clock);
     let mut take: Option<Take> = None;
     let (mic_name, spk_name) = (dname(&mic), dname(&spk));
+    let (dev_tx, dev_rx) = mpsc::channel();
+    let stop_watch = Arc::new(AtomicBool::new(false));
+    watch_devices(want.clone(), [device_id(&mic), device_id(&spk)], dev_tx, stop_watch.clone());
     sh.update(|s| {
         s.recorder = Default::default();
         s.recorder.state = "live".into();
@@ -191,7 +222,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let _ = ready.send(Ok(()));
     if !session {
         match new_take(&folder(&sh), 0.0) {
-            Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now()); take = Some(t); }
+            Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now()); remember(&sh, &t, &names, true); take = Some(t); }
             Err(e) => sh.update(|s| s.recorder.error = Some(e)),
         }
     }
@@ -204,7 +235,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
                 if let Some(t) = take.take() { finish(&sh, t, None, &names, &cfg); }
                 let dir = if dir.is_dir() { dir } else { folder(&sh) };
                 match new_take(&dir, already_ms) {
-                    Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now() - Duration::from_millis(already_ms.max(0.0) as u64)); take = Some(t); }
+                    Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now() - Duration::from_millis(already_ms.max(0.0) as u64)); remember(&sh, &t, &names, false); take = Some(t); }
                     Err(e) => sh.update(|s| { s.recorder.error = Some(e.clone()); s.last = Some(e); }),
                 }
             }
@@ -214,6 +245,21 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if quit { break; }
+        // switched headphones, unplugged a microphone...: carry on with what is there now. The tracks are written
+        // by the clock, so the moment in between becomes silence and everything after it stays in place.
+        if dev_rx.try_iter().last().is_some() {
+            if let (Some(mic), Some(spk)) = (pick_mic(&host, &want), host.default_output_device()) {
+                let started = |(s, r): (cpal::Stream, u32)| s.play().map(|_| (s, r)).map_err(|e| e.to_string());
+                let new = [open(&mic, false, sides[0].buf.clone()).and_then(started),
+                           loopback_of(&host, &spk).and_then(|l| open(&l, true, sides[1].buf.clone())).and_then(started)];
+                let [m, s] = new;
+                let mut lost = None;
+                match m { Ok((s, r)) => { ms = s; sides[0].rs = Resampler::new(r, RATE); } Err(e) => lost = Some(e) }
+                match s { Ok((s, r)) => { ss = s; sides[1].rs = Resampler::new(r, RATE); } Err(e) => lost = Some(e) }
+                sh.update(|st| { st.recorder.mic = dname(&mic); st.recorder.speaker = dname(&spk); st.recorder.error = lost; });
+                tauri::Manager::state::<crate::App>(&sh.app).capture.audio_changed();
+            }
+        }
         let target = (clock.elapsed().as_secs_f64() * RATE as f64) as u64;
         for (k, s) in sides.iter_mut().enumerate() {
             let raw = std::mem::take(&mut *s.buf.lock().unwrap());
@@ -235,6 +281,8 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
         let el = take.as_ref().map(|t| t.written[0].max(t.written[1]) * 1000 / RATE as u64).unwrap_or(0);
         elapsed_ms.store(el, Ordering::Relaxed);
         n += 1;
+        // keep the files' headers current, so a crash leaves playable tracks
+        if n % 250 == 0 { if let Some(t) = take.as_mut() { for w in &mut t.w { let _ = w.flush(); } } }
         if n % 10 == 0 {
             let q = |x: f32| (x * 20.0).round() / 20.0;
             let state = match &take { Some(t) if t.paused => "paused", Some(_) => "recording", None => "live" };
@@ -247,6 +295,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
             });
         }
     }
+    stop_watch.store(true, Ordering::Relaxed);
     drop(ms); drop(ss);
     writing.store(false, Ordering::Relaxed);
     if let Some(t) = take.take() { finish(&sh, t, None, &names, &cfg); }
@@ -268,6 +317,47 @@ fn frame(s: &mut Side, id: u64, fr: &[i16], live: Option<(&mut LiveCutter, &reqw
     voice
 }
 
+/// Which tracks are being written and whose they are, for `recover`.
+fn marker(sh: &Shared) -> PathBuf { sh.file("recording-tracks.json") }
+fn remember(sh: &Shared, t: &Take, names: &[String; 2], audio_only: bool) {
+    let _ = std::fs::write(marker(sh), json!({ "tracks": t.tracks, "names": names, "audio_only": audio_only }).to_string());
+}
+
+/// Bolo was killed during a recording: finish what `finish` could not. `video`: what Bolo's own screen recorder
+/// saved. Returns the file to transcribe: the video, or the mixed sound of an audio-only recording.
+pub fn recover(sh: &Shared, video: Option<&Path>) -> Option<PathBuf> {
+    let m: Value = serde_json::from_str(&std::fs::read_to_string(marker(sh)).ok()?).ok()?;
+    let _ = std::fs::remove_file(marker(sh));
+    let names = [0, 1].map(|k| m["names"][k].as_str().unwrap_or(["You", "Others"][k]).to_string());
+    restore(Path::new(m["tracks"].as_str()?), &names, m["audio_only"] == true, video)
+}
+
+fn restore(tracks: &Path, names: &[String; 2], audio_only: bool, video: Option<&Path>) -> Option<PathBuf> {
+    if !tracks.is_dir() { return None; }
+    let media = match video {
+        Some(v) => v.to_path_buf(),
+        None if audio_only => {
+            let mix = tracks.with_extension("wav");
+            mix_tracks(&tracks.join("you.wav"), &tracks.join("others.wav"), &mix).ok()?;
+            mix
+        }
+        None => return None, // OBS has the video; the tracks stay where they are
+    };
+    let tracks = move_tracks(tracks, &media).ok()?;
+    let (mut users, mut total) = (serde_json::Map::new(), 0.0f64);
+    for (k, id) in ["you", "others"].into_iter().enumerate() {
+        let file = format!("{id}.wav");
+        let Ok(r) = hound::WavReader::open(tracks.join(&file)) else { continue };
+        // how much was spoken was only known to the running app; the length is close enough to go on with
+        let s = r.duration() as f64 / RATE as f64;
+        total = total.max(s);
+        if s >= 0.5 { users.insert(id.into(), json!({ "name": names[k], "file": file, "spoken_s": s, "diarize": k == 1 })); }
+    }
+    let manifest = json!({ "recording": media, "source": "recorder", "sample_rate": RATE, "duration_s": total, "users": users });
+    std::fs::write(tracks.join("manifest.json"), serde_json::to_string_pretty(&manifest).unwrap()).ok()?;
+    Some(media)
+}
+
 /// Close the take. With an OBS video: tracks move next to it and the video is queued. Otherwise both sides are
 /// mixed into `<base>.wav` and that is queued.
 fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2], cfg: &Value) {
@@ -287,10 +377,8 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
     let mut problem = None;
     let media: PathBuf = match obs_file.as_deref().map(PathBuf::from).filter(|p| p.is_file()) {
         Some(video) => {
-            let dst = video.with_extension("tracks");
-            let _ = std::fs::remove_dir_all(&dst);
-            match std::fs::rename(&t.tracks, &dst) {
-                Ok(_) => t.tracks = dst,
+            match move_tracks(&t.tracks, &video) {
+                Ok(dst) => t.tracks = dst,
                 Err(e) => problem = Some(format!("could not move the tracks next to the video ({e})")),
             }
             video
@@ -304,6 +392,7 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
     let manifest = json!({ "recording": media, "source": "recorder", "sample_rate": RATE,
                            "duration_s": total as f64 / RATE as f64, "users": users });
     let _ = std::fs::write(t.tracks.join("manifest.json"), serde_json::to_string_pretty(&manifest).unwrap());
+    let _ = std::fs::remove_file(marker(sh));
     let name = media.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let msg = if let Some(p) = problem {
         format!("Saved the tracks in {} but {p}", t.tracks.display())
@@ -319,6 +408,17 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
         format!("Saved {name} ({})", who.join(", "))
     };
     sh.update(|st| { st.recorder.state = "live".into(); st.recorder.file = None; st.recorder.elapsed = 0.0; st.last = Some(msg); });
+}
+
+/// Rename the tracks folder to `<video>.tracks`, replacing one left from an older take. Bolo's own recorder names
+/// both after the time, so it can already have that name: then it must be left alone, not "replaced".
+fn move_tracks(tracks: &Path, video: &Path) -> std::io::Result<PathBuf> {
+    let dst = video.with_extension("tracks");
+    if dst != tracks {
+        let _ = std::fs::remove_dir_all(&dst);
+        std::fs::rename(tracks, &dst)?;
+    }
+    Ok(dst)
 }
 
 fn mix_tracks(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
@@ -407,6 +507,51 @@ mod tests {
             assert!((out.len() as i64 - RATE as i64).abs() <= 2, "{from}: {}", out.len());
             assert!(out.iter().all(|&v| (v - 0.5).abs() < 1e-6 || v.abs() < 0.5)); // only the first linear sample ramps from 0
         }
+    }
+
+    #[test]
+    fn keeps_tracks_that_already_have_the_videos_name() {
+        let dir = std::env::temp_dir().join(format!("bolo-tracks-{}", std::process::id()));
+        let video = dir.join("Meeting 1.mp4");
+        for from in ["Meeting 1.tracks", "Meeting 2.tracks"] { // same second as the video, and a second later
+            let t = dir.join(from);
+            std::fs::create_dir_all(&t).unwrap();
+            std::fs::write(t.join("you.wav"), from).unwrap();
+            let dst = move_tracks(&t, &video).unwrap();
+            assert_eq!(dst, dir.join("Meeting 1.tracks"));
+            assert_eq!(std::fs::read_to_string(dst.join("you.wav")).unwrap(), from);
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn puts_a_cut_off_recording_back_together() {
+        let dir = std::env::temp_dir().join(format!("bolo-restore-{}", std::process::id()));
+        let names = ["Mina".to_string(), "Others".to_string()];
+        let make = |name: &str| {
+            let t = dir.join(name);
+            std::fs::create_dir_all(&t).unwrap();
+            let spec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+            for f in ["you.wav", "others.wav"] {
+                let mut w = hound::WavWriter::create(t.join(f), spec).unwrap();
+                for _ in 0..RATE * 2 { w.write_sample(500i16).unwrap(); }
+                w.flush().unwrap();
+                for _ in 0..RATE { w.write_sample(500i16).unwrap(); }
+                std::mem::forget(w); // killed: the header still says 2 seconds
+            }
+            t
+        };
+        let video = dir.join("Meeting 10-57-59.mp4");
+        let t = make("Meeting 10-58-00.tracks");
+        std::fs::write(&video, "x").unwrap();
+        assert_eq!(restore(&t, &names, false, Some(&video)), Some(video.clone()));
+        let m: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("Meeting 10-57-59.tracks/manifest.json")).unwrap()).unwrap();
+        assert_eq!((m["users"]["you"]["name"].as_str(), m["duration_s"].as_f64()), (Some("Mina"), Some(2.0)));
+        let t = make("Meeting 11-00-00.tracks");
+        assert_eq!(restore(&t, &names, false, None), None);
+        assert_eq!(restore(&t, &names, true, None), Some(dir.join("Meeting 11-00-00.wav")));
+        assert!(t.join("manifest.json").is_file());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

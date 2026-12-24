@@ -38,3 +38,39 @@ $("#aboutDeps").onclick = async () => {
   busy(b, false); setTimeout(loadAbout, 8000);
 };
 on("page:about", loadAbout);
+
+// ---------------- updates (GitHub releases) ----------------
+let UPDATE = null, updating = false;
+async function checkUpdate() {
+  if (updating) return;
+  $("#updCheck").disabled = true; $("#updMsg").textContent = "Checking…";
+  try {
+    UPDATE = await invoke("check_update");
+    const v = UPDATE.version;
+    $("#updTitle").textContent = v ? `Version ${v} is available` : "You have the latest version";
+    $("#updMsg").textContent = v ? `You have ${UPDATE.current}.` + (UPDATE.installable ? "" : " This copy was not installed from a release, so download the new version yourself.") : `Version ${UPDATE.current}`;
+  } catch (e) { UPDATE = null; $("#updTitle").textContent = "Updates"; $("#updMsg").textContent = String(e); }
+  const has = !!UPDATE?.version;
+  $("#updDot").hidden = !has; $("#updGo").hidden = !(has && UPDATE.installable); $("#updPage").hidden = !!UPDATE && (!has || UPDATE.installable);
+  $("#updNotes").hidden = !(has && UPDATE.notes); $("#updNotes").innerHTML = has ? md(UPDATE.notes || "") : "";
+  $("#updCheck").disabled = false;
+}
+$("#updCheck").onclick = checkUpdate;
+$("#updPage").onclick = () => invoke("open_url", { url: "https://github.com/MATRIX-02/bolo-transcriber/releases/latest" }).catch(e => toast(String(e)));
+$("#updGo").onclick = async () => {
+  const jobs = await api("/jobs").catch(() => []);
+  const busyJobs = jobs.filter(j => !["done", "error", "cancelled"].includes(j.status)).length;
+  if (busyJobs && !confirm(`${busyJobs} transcription(s) are still running or waiting. Updating restarts Bolo and they are lost. Update anyway?`)) return;
+  const b = $("#updGo"), bar = $("#updBar"); updating = true; busy(b, true, "Updating…"); $("#updCheck").disabled = true;
+  bar.hidden = false; bar.firstElementChild.style.transform = "scaleX(0)"; $("#updMsg").textContent = "Downloading…";
+  try { await invoke("install_update"); }   // on success the app restarts
+  catch (e) { $("#updMsg").textContent = String(e); $("#updPage").hidden = false; }
+  updating = false; bar.hidden = true; busy(b, false); $("#updCheck").disabled = false;
+};
+T.event.listen("update_progress", ({ payload: p }) => {
+  const f = p.total ? p.done / p.total : 0;
+  $("#updBar").firstElementChild.style.transform = `scaleX(${f})`;
+  $("#updMsg").textContent = p.total && p.done >= p.total ? "Installing…" : `Downloading… ${Math.round(p.done / 1e6)}${p.total ? " of " + Math.round(p.total / 1e6) : ""} MB`;
+});
+on("page:about", checkUpdate);
+on("boot", checkUpdate);   // marks the About tab when there is a new version

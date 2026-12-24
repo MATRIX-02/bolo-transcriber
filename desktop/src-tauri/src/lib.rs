@@ -1,3 +1,4 @@
+mod capture;
 mod discord;
 mod engine;
 mod modules;
@@ -8,6 +9,7 @@ mod settings;
 mod state;
 mod sysrec;
 mod tray;
+mod updates;
 
 use serde_json::Value;
 use std::sync::Arc;
@@ -19,6 +21,7 @@ pub struct App {
     pub engine: engine::Engine,
     rec: recorder::Recorder,
     sysrec: Arc<sysrec::SysRec>,
+    capture: capture::Capture, // Bolo's own screen recorder
     call_session: std::sync::Mutex<Option<tauri::async_runtime::JoinHandle<()>>>, // OBS task of an Any app session
     discord: Arc<discord::Discord>,
     obs_reconnect: Arc<tokio::sync::Notify>,
@@ -87,13 +90,18 @@ pub fn session_start(handle: &tauri::AppHandle) -> Result<(), String> {
     let mut slot = app.session.lock().unwrap();
     if slot.is_some() { return Ok(()); }
     let (sh, rec, disc, notify) = (app.sh.clone(), app.rec.clone(), app.discord.clone(), app.obs_reconnect.clone());
+    let builtin = capture::chosen(&sh);
     sh.update(|s| {
         s.session = true;
-        s.obs = Default::default(); s.obs.state = "connecting".into();
+        s.obs = Default::default(); s.obs.state = if builtin { "builtin" } else { "connecting" }.into();
         s.discord = Default::default(); s.discord.state = "offline".into(); s.discord.detail = Some("Logging in…".into());
-        s.last = Some("Session started - waiting for OBS and Discord".into());
+        s.last = Some(if builtin { "Session started - waiting for Discord" } else { "Session started - waiting for OBS and Discord" }.into());
     });
-    *slot = Some(tauri::async_runtime::spawn(obs::run(sh.clone(), obs::Sink::Discord(rec.clone()), notify)));
+    // a recorder that can't start must not cost the live transcript: its card shows the reason
+    *slot = Some(if builtin {
+        if let Err(e) = app.capture.session(&sh, obs::Sink::Discord(rec.clone())) { sh.update(|s| s.capture.error = Some(e)); }
+        tauri::async_runtime::spawn(async {})
+    } else { tauri::async_runtime::spawn(obs::run(sh.clone(), obs::Sink::Discord(rec.clone()), notify)) });
     tauri::async_runtime::spawn(async move { disc.restart(sh, rec).await });
     Ok(())
 }
@@ -103,6 +111,9 @@ pub async fn session_stop(handle: tauri::AppHandle) {
     let app = handle.state::<App>();
     let task = app.session.lock().unwrap().take();
     if let Some(t) = task { t.abort(); }
+    // Bolo's own recorder saves the video and queues the transcript before it ends
+    let (cap, sh) = (app.capture.clone(), app.sh.clone());
+    let _ = tokio::task::spawn_blocking(move || cap.close(&sh, true)).await;
     let kept = app.rec.stop(None).map(|d| d.dir.display().to_string());
     app.discord.stop().await;
     app.sh.update(|s| {
@@ -138,7 +149,10 @@ pub fn recorder_start_inner(handle: &tauri::AppHandle) -> Result<(), String> {
     }
     let use_obs = modules::get(&app.sh)["recorder"]["use_obs"].as_bool().unwrap_or(true);
     app.sysrec.open(&app.sh, use_obs)?;
-    if use_obs {
+    if use_obs && capture::chosen(&app.sh) {
+        if let Err(e) = app.capture.session(&app.sh, obs::Sink::Call(app.sysrec.clone())) { app.sh.update(|s| s.capture.error = Some(e)); }
+        app.sh.update(|s| s.last = Some("Session started".into()));
+    } else if use_obs {
         let mut slot = app.call_session.lock().unwrap();
         if slot.is_none() {
             app.sh.update(|s| { s.obs = Default::default(); s.obs.state = "connecting".into(); s.last = Some("Session started - waiting for OBS".into()); });
@@ -152,8 +166,15 @@ pub fn recorder_start_inner(handle: &tauri::AppHandle) -> Result<(), String> {
 pub fn recorder_stop_inner(handle: &tauri::AppHandle, wait: bool) {
     let app = handle.state::<App>();
     let task = app.call_session.lock().unwrap().take();
-    let had_obs = task.is_some();
+    let had_obs = task.is_some() || app.sh.status().obs.state == "builtin";
     if let Some(t) = task { t.abort(); }
+    if app.capture.running() && !wait {
+        // finishing the video takes a moment, and its status updates need the main thread
+        let h = handle.clone();
+        std::thread::spawn(move || recorder_stop_inner(&h, true));
+        return;
+    }
+    app.capture.close(&app.sh, true);
     app.sysrec.close(wait);
     if had_obs { app.sh.update(|s| { s.obs = Default::default(); s.obs.state = "off".into(); }); }
 }
@@ -267,6 +288,8 @@ fn init_log(sh: &state::Shared) {
 }
 
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    platform::sound_cookie();
     // Two TLS backends get linked (songbird/serenity vs reqwest); without an explicit choice rustls panics
     // inside the voice driver and the Discord join silently times out.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
@@ -274,8 +297,9 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app, None)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps, recorder_start, recorder_stop, recorder_devices, open_folder])
+        .invoke_handler(tauri::generate_handler![get_status, get_settings, save_settings, save_defaults, restart_engine, open_logs, set_discord_connected, meeting_start, meeting_stop, get_modules, set_module, open_url, install_engine_deps, recorder_start, recorder_stop, recorder_devices, open_folder, updates::check_update, updates::install_update, capture::recovered_seen, capture::capture_info, capture::capture_prepare, capture::capture_release, capture::capture_open, capture::capture_record, capture::capture_control, capture::capture_preview, capture::capture_camera, capture::capture_recommend, capture::capture_space])
         .setup(|a| {
             let handle = a.handle().clone();
             let sh = state::Shared::new(handle.clone(), state::find_dirs(&handle));
@@ -285,6 +309,7 @@ pub fn run() {
                 engine: engine::Engine::default(),
                 rec: recorder::Recorder::default(),
                 sysrec: Default::default(),
+                capture: Default::default(),
                 call_session: Default::default(),
                 discord: Arc::new(discord::Discord::default()),
                 obs_reconnect: Arc::new(tokio::sync::Notify::new()),
@@ -296,6 +321,7 @@ pub fn run() {
             let eng = app.engine.clone();
             a.manage(app);
             tauri::async_runtime::spawn(eng.run(sh.clone()));
+            { let sh = sh.clone(); std::thread::spawn(move || capture::recover(&sh)); } // a long one takes a few seconds
             sh.update(|s| s.discord_module = modules::flag(&sh, "discord", "enabled"));
             // Discord/OBS connect only on Start session, unless "start a session when the app opens" is on
             if modules::flag(&sh, "discord", "enabled") && modules::flag(&sh, "discord", "autostart") {
@@ -331,6 +357,7 @@ pub fn quit(handle: &tauri::AppHandle) {
     let h = handle.clone();
     std::thread::spawn(move || {
         let app = h.state::<App>();
+        app.capture.close(&app.sh, true);
         let _ = app.rec.stop(None);
         recorder_stop_inner(&h, true);
         app.engine.kill();

@@ -20,7 +20,7 @@ pub enum Sink {
 
 impl Sink {
     fn active(&self) -> bool { match self { Sink::Discord(r) => r.active(), Sink::Call(c) => c.writing() } }
-    fn pause(&self, on: bool) { match self { Sink::Discord(r) => r.pause(on), Sink::Call(c) => c.pause(on) } }
+    pub fn pause(&self, on: bool) { match self { Sink::Discord(r) => r.pause(on), Sink::Call(c) => c.pause(on) } }
     fn elapsed(&self) -> f64 { match self { Sink::Discord(r) => r.elapsed(), Sink::Call(c) => c.elapsed() } }
 }
 
@@ -90,14 +90,15 @@ async fn session(sh: &Shared, rec: &Sink, client: &obws::Client, reconnect: &tok
     }
 }
 
-fn start(sh: &Shared, sink: &Sink, dir: Option<PathBuf>, already_ms: f64) {
+/// The screen recording (OBS's, or Bolo's own: capture.rs) has started: write the meeting's sound into `dir`.
+pub fn start(sh: &Shared, sink: &Sink, dir: Option<PathBuf>, already_ms: f64) {
     let rec = match sink {
         Sink::Discord(r) => r,
         Sink::Call(c) => {
             c.begin(dir.filter(|d| d.is_dir()).unwrap_or_else(|| crate::sysrec::folder(sh)), already_ms);
             sh.update(|s| {
                 s.obs.recording = true; s.obs.paused = false; s.obs.elapsed = already_ms / 1000.0;
-                s.last = Some("Recording - your mic and the computer's sound, next to the OBS video".into());
+                s.last = Some("Recording - your mic and the computer's sound, next to the video".into());
             });
             return;
         }
@@ -117,7 +118,8 @@ fn start(sh: &Shared, sink: &Sink, dir: Option<PathBuf>, already_ms: f64) {
     }
 }
 
-async fn stop(sh: &Shared, sink: &Sink, path: Option<String>) {
+/// The screen recording is saved as `path`: put the sound next to it and queue the transcript.
+pub async fn stop(sh: &Shared, sink: &Sink, path: Option<String>) {
     sh.update(|s| { s.obs.recording = false; s.obs.paused = false; s.obs.elapsed = 0.0; });
     let rec = match sink {
         Sink::Discord(r) => r,
@@ -125,7 +127,7 @@ async fn stop(sh: &Shared, sink: &Sink, path: Option<String>) {
     };
     let Some(done) = rec.stop(path.as_deref()) else { return };
     let Some(path) = path else {
-        sh.update(|s| s.last = Some(format!("OBS gave no file path; tracks kept in {}", done.dir.display())));
+        sh.update(|s| s.last = Some(format!("No video file was saved; tracks kept in {}", done.dir.display())));
         return;
     };
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();

@@ -9,17 +9,18 @@ on("status", s => {
   const r = s.recorder || {}, o = s.obs || {}, cfg = MODULES.recorder || {};
   recState = r.state || "off";
   const on_ = recState !== "off", writing = recState === "recording" || recState === "paused", saving = recState === "saving";
-  const obsMode = on_ ? r.session : useObs();
+  const obsMode = on_ ? r.session : useObs(), own = obsMode && (on_ ? o.state === "builtin" : builtin());   // own: Bolo records the screen, not OBS
   const btn = $("#rBtn");
-  btn.textContent = !on_ ? (obsMode ? "Start session" : "Start recording") : obsMode ? "End session" : "Stop recording";
+  label(btn, !on_ ? (obsMode ? "Start session" : "Start recording") : obsMode ? "End session" : "Stop recording");
   btn.className = on_ ? "big danger" : "primary big";
   $("#rTitle").textContent = writing ? `● Recording ${clock(r.elapsed)}${recState === "paused" ? " (paused)" : ""}`
     : saving ? "Saving the recording…" : on_ ? "Session running" : obsMode ? "No session" : "Not recording";
   const sub = $("#rSub");
-  sub.textContent = writing ? (obsMode ? "OBS is recording the screen; your mic and the computer sound are saved next to its video. Stop recording in OBS to transcribe."
+  sub.textContent = writing ? (own ? "The screen, your mic and the computer sound are being saved. Press Stop below to finish and transcribe."
+    : obsMode ? "OBS is recording the screen; your mic and the computer sound are saved next to its video. Stop recording in OBS to transcribe."
                                        : "Recording your mic and the computer sound. Stop when the call ends; the transcript starts on its own.")
     : saving ? "Writing the tracks and queuing the transcript."
-    : on_ ? (o.state === "connected" ? "Live transcript is on. Start recording in OBS to save the screen, your mic and the others."
+    : on_ ? own ? "Live transcript is on. Press Record below to save the screen, your mic and the others." : (o.state === "connected" ? "Live transcript is on. Start recording in OBS to save the screen, your mic and the others."
                                      : "Live transcript is on. Waiting for OBS - " + (o.error || "start OBS and turn on its WebSocket server") + ".")
     : r.error ? r.error
     : obsMode ? "Start a session, then record in OBS like with the Discord module. Your mic and your computer's sound are saved as separate tracks next to the video, so the transcript knows which lines are yours. Works with Zoom, Meet, Teams, a browser call - any app."
@@ -35,8 +36,8 @@ on("status", s => {
   $("#rYou").classList.toggle("talking", on_ && r.you_talking);
   $("#rOthers").classList.toggle("talking", on_ && r.others_talking);
 
-  $("#rObsCard").hidden = !obsMode; $("#rFileCard").hidden = obsMode;
-  if (obsMode) {
+  $("#rObsCard").hidden = !obsMode || own; $("#rFileCard").hidden = obsMode && !own;
+  if (obsMode && !own) {
     const v = $("#rObs");
     v.textContent = !on_ ? "Connects on Start session" : o.recording ? (o.paused ? "Paused" : "● Recording") : o.state === "connected" ? "Connected" : o.state === "connecting" ? "Connecting…" : "Not connected";
     v.className = "v " + (!on_ ? "" : o.recording ? "rec" : o.state === "connected" ? "ok" : "bad");
@@ -92,7 +93,7 @@ async function fillRecorderSetup() {
   $("#rSetMsg").textContent = "";
   emit("status", status);
 }
-function showObsFields() { $("#rObsFields").hidden = !R("obs").checked; }
+function showObsFields() { $("#rObsFields").hidden = !R("obs").checked || builtin(); }
 R("obs").onchange = showObsFields;
 R("pick").onclick = async e => { e.preventDefault(); const d = await T.dialog.open({ directory: true }); if (d) R("folder").value = d; };
 $("#rSetSave").onclick = async () => {

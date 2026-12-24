@@ -2,16 +2,17 @@
 // Meetings · Discord: start/end the OBS + bot session, live transcript, setup.
 on("status", s => {
   const o = s.obs || {}, d = s.discord || {};
-  const ses = !!s.session;
+  const ses = !!s.session, own = ses ? o.state === "builtin" : builtin(), where = own ? "below" : "in OBS";
   $("#sesBody").hidden = !ses;
-  $("#sesBtn").textContent = ses ? "End session" : "Start session";
+  label($("#sesBtn"), ses ? "End session" : "Start session");
   $("#sesBtn").className = ses ? "big danger" : "primary big";
   $("#sesTitle").textContent = !ses ? "No session" : o.recording ? `● Recording ${clock(o.elapsed)}` : d.channel ? `Ready in #${d.channel}` : "Session running";
-  $("#sesSub").textContent = !ses ? "Start a session to connect OBS and the Discord bot. Nothing connects until you do."
-    : o.recording ? `Capturing ${d.tracks || 0} speaker track(s). Stop recording in OBS to transcribe.`
+  $("#sesSub").textContent = !ses ? `Start a session to connect ${own ? "" : "OBS and "}the Discord bot. Nothing ${own ? "is shared or recorded" : "connects"} until you do.`
+    : o.recording ? `Capturing ${d.tracks || 0} speaker track(s). Stop recording ${where} to transcribe.`
     : d.paused ? "The bot is set to stay out of voice - click Rejoin on the Discord card to let it follow you."
-    : d.channel ? "Live transcript is on. To also save each person's audio and get the full transcript, start recording in OBS" + (o.state === "connected" ? "." : " (OBS isn't connected yet).")
-    : "Join a voice channel in Discord - the bot follows you and the live transcript starts. OBS is only needed to save the recording.";
+    : d.channel ? "Live transcript is on. To also save each person's audio and get the full transcript, start recording " + where + (own || o.state === "connected" ? "." : " (OBS isn't connected yet).")
+    : "Join a voice channel in Discord - the bot follows you and the live transcript starts." + (own ? " Press Record below to save the recording." : " OBS is only needed to save the recording.");
+  $("#hObs").closest(".card").hidden = own; $("#hObs").closest(".cards3").classList.toggle("two", own);
   if (!ses) return;
   const hv = (id, text, cls, sub) => { const v = $("#" + id); v.textContent = text; v.className = "v " + (cls || ""); $("#" + id + "Sub").textContent = sub || ""; };
   hv("hObs", o.recording ? (o.paused ? "Paused" : "● Recording") : o.state === "connected" ? "Connected" : o.state === "connecting" ? "Connecting…" : "Not connected",
@@ -27,16 +28,16 @@ on("status", s => {
     d.channel ? "ok" : "bad",
     d.error ? "⚠ " + d.error : d.channel ? `${d.people.length} ${d.people.length === 1 ? "person" : "people"}${d.guild ? " · " + d.guild : ""}`
       : d.state === "online" ? `${d.bot || "Bot"} is online - join a voice channel, it follows you` : (d.detail || ""));
-  hv("hTracks", o.recording ? String(d.tracks || 0) : "—", o.recording && d.tracks ? "ok" : "", o.recording ? "one audio file per person" : "starts with the OBS recording");
+  hv("hTracks", o.recording ? String(d.tracks || 0) : "—", o.recording && d.tracks ? "ok" : "", o.recording ? "one audio file per person" : "starts with the recording");
   const note = $("#agentNote");
   note.hidden = !(o.recording && !d.channel && !d.paused);
-  note.textContent = "OBS is recording, but the bot is not in your voice channel - nobody is being captured.";
+  note.textContent = "Recording, but the bot is not in your voice channel - nobody is being captured.";
   renderPeople(d, o);
 });
 $("#sesBtn").onclick = async () => {
   const b = $("#sesBtn");
   if (status.session) {
-    if (status.obs?.recording && !confirm("OBS is still recording. Ending the session stops capturing per-person audio (what's recorded so far is kept). End it?")) return;
+    if (status.obs?.recording && !confirm(status.obs.state === "builtin" ? "This stops the recording and saves it. End the session?" : "OBS is still recording. Ending the session stops capturing per-person audio (what's recorded so far is kept). End it?")) return;
     busy(b, true, "Ending…"); await invoke("meeting_stop").catch(e => toast(String(e), 4000)); busy(b, false);
   } else {
     if (!SETTINGS.bot_token || !(SETTINGS.owner_ids || []).length) { $("#discordSetup").open = true; toast("Fill in Setup first: bot token and your Discord user ID", 4000); return; }
@@ -45,14 +46,14 @@ $("#sesBtn").onclick = async () => {
 };
 $("#dToggle").onclick = async () => {
   const on = !!status.discord?.paused;
-  if (!on && status.obs?.recording && !confirm("OBS is recording. Leaving voice stops capturing per-person audio for the rest of this recording. Leave?")) return;
+  if (!on && status.obs?.recording && !confirm("A recording is running. Leaving voice stops capturing per-person audio for the rest of this recording. Leave?")) return;
   await invoke("set_discord_connected", { on });
 };
 function renderPeople(d, o) {
   const box = $("#people"); box.innerHTML = "";
   (d.people || []).forEach(p => { const e = el("div", "person" + ((d.speaking || []).includes(p.id) ? " talking" : ""));
     e.style.setProperty("--c", color(p.name)); e.append(el("i"), el("span", null, p.name)); box.append(e); });
-  $("#liveMeta").textContent = o.recording ? `Recording ${clock(o.elapsed)}${d.channel ? " · #" + d.channel : ""}` : d.channel ? "Live - OBS not recording" : "";
+  $("#liveMeta").textContent = o.recording ? `Recording ${clock(o.elapsed)}${d.channel ? " · #" + d.channel : ""}` : d.channel ? "Live - not recording" : "";
 }
 let liveCount = 0;
 on("live", ev => {

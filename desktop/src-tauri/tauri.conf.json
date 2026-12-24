@@ -43,6 +43,7 @@
     ],
     "shortDescription": "Local Whisper transcription with exact speaker names, AI and study tools",
     "longDescription": "Transcribe videos, audio and links locally with Whisper on your GPU. Exact per-person names for Discord meetings (with OBS), a searchable library, AI with any provider, and study tools.",
+    "license": "GPL-3.0-or-later",
     "publisher": "Mayank Singh",
     "copyright": "Copyright © 2026 Mayank Singh",
     "category": "Productivity",
@@ -57,6 +58,13 @@
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico"
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJEQzNDOUE4MDcyREQ2MjkKUldRcDFpMEhxTW5ETFd2Y0ZwenZOcEJ0dW5SWHJ5YW1JMm9scVRpcHBMUTFuTUhZcGR0WENhVEMK",
+      "endpoints": ["https://github.com/MATRIX-02/bolo-transcriber/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
     }
   }
 }

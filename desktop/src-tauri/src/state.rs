@@ -13,7 +13,7 @@ pub struct EngineStatus {
 
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct ObsStatus {
-    pub state: String, // off | connecting | connected | offline | error
+    pub state: String, // off | connecting | connected | offline | error | builtin (Bolo records, not OBS)
     pub recording: bool,
     pub paused: bool,
     pub elapsed: f64,
@@ -64,7 +64,11 @@ pub struct Status {
     pub obs: ObsStatus,
     pub discord: DiscordStatus,
     pub recorder: RecorderStatus,
+    /// Bolo's own screen recorder.
+    pub capture: crate::capture::CaptureStatus,
     pub last: Option<String>,
+    /// A recording that a crash cut off, put back together at start: offered on the Transcribe page.
+    pub recovered: Option<String>,
     /// Discord + OBS meeting session running (Start session). Nothing connects outside a session.
     pub session: bool,
     /// Discord meetings module switched on in Settings -> Modules.
@@ -89,6 +93,7 @@ impl Shared {
         s.obs.state = "off".into();
         s.discord.state = "off".into();
         s.recorder.state = "off".into();
+        s.capture.state = "off".into();
         let _ = std::fs::create_dir_all(&root);
         // keys and transcripts live here: on shared Linux/macOS computers keep other users out
         #[cfg(unix)]

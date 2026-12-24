@@ -7,6 +7,11 @@ fn defaults() -> Value {
     json!({
         "discord": {"enabled": false, "autostart": false},
         "recorder": {"enabled": false, "mic": "", "folder": "", "you_name": "", "others_name": "", "auto_transcribe": true, "use_obs": true},
+        // the screen recorder used by both Meetings modules; "with": obs | bolo (capture.rs)
+        "capture": {"with": "obs", "source": "screen", "token_screen": "", "token_window": "", "x11_screen": "0", "x11_window": "",
+                    "cursor": true, "fps": 30, "height": 0, "format": "mp4", "codec": "h264", "encoder": "auto", "quality": "high",
+                    "bitrate": 0, "level": 0, "preset": "", "keyint": 2, "audio_kbps": 192, "name": "Meeting {date} {time}",
+                    "camera": {"device": "", "corner": "br", "size": 20}, "recommended": null},
         "watch": {"enabled": false, "active": true},
         "ask": {"enabled": false},
         "study": {"enabled": false},

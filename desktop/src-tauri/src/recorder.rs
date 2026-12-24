@@ -15,6 +15,7 @@ const PER_MS: f64 = RATE as f64 / 1000.0;
 const RESYNC_MS: f64 = 250.0;
 /// songbird hands audio out ~playout_buffer_length (5) ticks after it arrived
 const PLAYOUT_DELAY_MS: f64 = 100.0;
+const FLUSH: u64 = RATE as u64 * 5; // every 5 s of speech
 const LIVE_GAP_TICKS: u32 = 35; // 700 ms of silence ends an utterance
 const LIVE_MAX_SAMPLES: usize = RATE as usize * 15;
 
@@ -120,6 +121,8 @@ impl Recorder {
             if t.utt.is_empty() { t.utt_start = t.samples as f64 / RATE as f64; }
             for &x in &pcm { let _ = t.w.write_sample(x); }
             t.samples += n;
+            // keep the file's header current, so a crash leaves a playable track
+            if t.spoken / FLUSH != (t.spoken + n) / FLUSH { let _ = t.w.flush(); }
             t.spoken += n;
             t.utt.extend_from_slice(&pcm);
             t.quiet = 0;

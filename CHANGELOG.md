@@ -9,9 +9,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - **Linux**: AppImage, `.deb` and `.rpm`. Meetings · Any app records the computer's sound through PipeWire or PulseAudio, and NVIDIA GPUs are used like on Windows.
 - **macOS** (14.2+, Apple silicon): `.dmg`, not notarized. Transcription runs on the CPU.
+- **Updates in the app**: About shows when a new version is out, then downloads, checks its signature, installs it and restarts. Never during a recording or a transcription.
+- **Bolo's own screen recorder** (Linux, beta): Meetings can record without OBS. It uses OBS's engine: MP4 that stays playable after a crash, NVIDIA / AMD / Intel or processor encoding, a screen or a single window, an optional webcam in the corner, a preview, pause, and separate sound tracks for you and the others. OBS stays the default; choose Bolo on the Meetings page.
+- **Choose for me**: tests this computer and picks the encoder, size and frame rate for the recorder.
+- Bolo is now licensed under the GPL, version 3 or later.
 - On Linux and macOS, "Install engine requirements" installs into Bolo's own Python environment instead of the system Python.
 
 ### Fixed
+- Meetings · Any app follows along when the microphone or speakers change during a recording.
+- Buttons whose text is kept up to date (Start session, End session) no longer miss some clicks.
+- If Bolo is killed during a recording, the next start puts the sound tracks and names back together and offers to transcribe it.
+- Linux: the engine is available right after a restart instead of up to a minute later, and the computer's sound is found on new systems and with a custom config folder.
+- PDF export shows headings in Hindi, Chinese and other scripts.
+- New installs no longer get a version of PyAV that breaks transcription.
 - Quitting from the tray during a recording saves it first, and quitting with "keep running in the tray" off no longer risks hanging while a call recording is saved.
 
 ## [2.2.0] - 2026-12-11

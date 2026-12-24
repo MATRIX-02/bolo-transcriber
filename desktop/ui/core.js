@@ -20,6 +20,8 @@ function color(name) {
   return colorCache[name];
 }
 function chip(name) { const s = el("span", "spk", name || "—"); s.style.setProperty("--c", color(name)); return s; }
+// For buttons updated on every status event: rewriting the text between press and release makes the browser drop the click
+function label(e, text) { if (e.textContent !== text) e.textContent = text; }
 function busy(btn, on, text) { if (on) { btn._t = btn.textContent; btn.disabled = true; btn.textContent = text || "Working…"; } else { btn.disabled = false; btn.textContent = btn._t || btn.textContent; } }
 // Small, safe Markdown -> HTML for AI answers (headings, bold, italics, lists, quotes, code).
 function md(src) {
@@ -94,11 +96,11 @@ function renderStatus(s) {
   if (e.port && `http://127.0.0.1:${e.port}` !== ENGINE) ENGINE = `http://127.0.0.1:${e.port}`;
   if (e.state === "running" && (!es || es.readyState === 2)) connectEvents();
   $("#dEngine").className = "dot " + (e.state === "running" ? "on" : "bad");
-  $("#sEngine").textContent = e.state === "running" ? "Engine ready" : e.state === "error" ? "Engine error" : "Engine starting…";
+  label($("#sEngine"), e.state === "running" ? "Engine ready" : e.state === "error" ? "Engine error" : "Engine starting…");
   $("#stSession").hidden = !s.session;
   if (s.session) {
     $("#dSession").className = "dot " + (o.recording ? "rec" : d.channel && o.state === "connected" ? "on" : "bad");
-    $("#sSession").textContent = o.recording ? `Recording ${clock(o.elapsed)}` : d.channel ? `Session · #${d.channel}` : "Session · waiting";
+    label($("#sSession"), o.recording ? `Recording ${clock(o.elapsed)}` : d.channel ? `Session · #${d.channel}` : "Session · waiting");
   }
   emit("status", s);
 }

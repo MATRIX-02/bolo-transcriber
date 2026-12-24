@@ -58,6 +58,25 @@ pub fn videos_dir() -> PathBuf {
     }
 }
 
+/// The sound library sends PulseAudio's "cookie" file when it connects, and looks for it only in the home folder.
+/// PipeWire turns a client without one away, and then the computer's sound can't be recorded. A new system, or one
+/// with its own XDG_CONFIG_HOME, has no file there: point to the right one, or to an empty one of the right size
+/// (both sound servers accept programs of the same user whatever is in it). Call before any thread starts.
+#[cfg(target_os = "linux")]
+pub fn sound_cookie() {
+    let home = dirs::home_dir().unwrap_or_default();
+    let known = std::env::var_os("PULSE_COOKIE").map(PathBuf::from).into_iter().chain([home.join(".config/pulse/cookie"), home.join(".pulse-cookie")]);
+    if known.into_iter().any(|p| p.is_file()) { return; }
+    let Some(real) = dirs::config_dir().map(|d| d.join("pulse/cookie")) else { return };
+    let file = if real.is_file() { real } else {
+        let Some(dir) = data_dir() else { return };
+        let own = dir.join("sound-cookie");
+        if !own.is_file() && (std::fs::create_dir_all(&dir).is_err() || std::fs::write(&own, [0u8; 256]).is_err()) { return; }
+        own
+    };
+    std::env::set_var("PULSE_COOKIE", file);
+}
+
 /// The per-user data folder of an installed app: %APPDATA%\Transcriber, ~/.local/share/Transcriber or
 /// ~/Library/Application Support/Transcriber.
 pub fn data_dir() -> Option<PathBuf> {

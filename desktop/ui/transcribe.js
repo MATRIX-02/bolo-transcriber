@@ -98,4 +98,11 @@ function jobLine(ev) {
   const stick = l.scrollTop + l.clientHeight >= l.scrollHeight - 4; l.textContent += ev.line + "\n"; if (stick) l.scrollTop = l.scrollHeight;
 }
 on("job", ev => jobCard(ev.job));
+on("status", s => { $("#recov").hidden = !s.recovered; label($("#recovName"), s.recovered ? s.recovered.split(/[\\/]/).pop() : ""); });
+$("#recovNo").onclick = () => invoke("recovered_seen");
+$("#recovOpen").onclick = () => invoke("open_folder", { path: status.recovered }).catch(e => toast(String(e)));
+$("#recovGo").onclick = async () => {
+  try { const r = await api("/add", { paths: [status.recovered], ...opts() }); const bad = r.find(x => x.error); if (bad) return toast(bad.error, 5000); invoke("recovered_seen"); }
+  catch (e) { toast("Not added: " + e.message, 5000); }
+};
 on("line", jobLine);

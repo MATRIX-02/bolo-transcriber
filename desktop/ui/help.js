@@ -48,6 +48,14 @@ const HELP = {
     "Use variables: <code>{speakers}</code> (names in the recording), <code>{my_name}</code> (Settings → General), <code>{title}</code>, <code>{language}</code>.",
     "Click <b>Save</b>. The action appears as a button in the viewer's Ask AI tab.",
     "Nothing is built in - make exactly the actions you want (summary, minutes, homework list, translation…)."] },
+  capture: { title: "Recording the screen without OBS", steps: [
+    "Under <b>Record the screen with</b>, choose <b>Bolo itself</b>. Bolo then uses OBS's recording engine directly; OBS doesn't need to be installed or open.",
+    "Click <b>Choose for me</b>. Bolo tests this computer for a few seconds and picks the encoder, size and frame rate it can keep up with. You can change anything afterwards.",
+    "Start a session. The first time, your desktop asks which screen or window to share. Bolo remembers the choice where the desktop allows it; <b>Choose…</b> asks again.",
+    "Check the preview, then press <b>Record</b>. <b>Pause</b> leaves a part out. <b>Stop</b> saves the video and starts the transcript.",
+    "The webcam can be added, moved or removed while you record."],
+    tips: ["MP4 files are written in complete pieces: after a crash or power cut the video still plays, except for the last few seconds.", "Each video has three sound tracks: everything, only you, only the others.",
+      "This recorder is new (beta). For a recording you can't repeat, use OBS until you have tried it a few times."] },
   discord: { title: "Meetings · Discord", steps: [
     "One-time: create a bot and paste its token, your Discord user ID and the OBS WebSocket password in <b>Setup</b> below (each has its own ?).",
     "Click <b>Start session</b>. The app connects to OBS and logs the bot in. Nothing connects before you do this.",

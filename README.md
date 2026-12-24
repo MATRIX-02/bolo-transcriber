@@ -1,7 +1,7 @@
 # Bolo
 
 *Formerly Transcriber.* 
-A desktop app for local Whisper transcription, for Windows, Linux and macOS. Every page in the app has a **?** button with step-by-step help.
+A free, open-source desktop app for local Whisper transcription, for Windows, Linux and macOS. Every page in the app has a **?** button with step-by-step help.
 **About** shows what works on this computer.
 
 ## Install
@@ -23,6 +23,8 @@ A desktop app for local Whisper transcription, for Windows, Linux and macOS. Eve
 4. NVIDIA GPU: the proprietary driver is enough; the CUDA libraries come with step 3.
 
 *Meetings · Any app* needs PipeWire (with `pipewire-pulse`) or PulseAudio, which nearly every desktop has. On GNOME the tray icon needs the AppIndicator extension; without it, open Bolo again to bring a hidden window back.
+
+**Updates:** the AppImage, `.deb` and Windows installer update from **About** in the app. Versions up to 2.2.0 have no updater: install the next one by hand once.
 
 ### macOS (14.2 or later, Apple silicon)
 
@@ -47,7 +49,9 @@ Optional modules (Settings → Modules). When a module is off, its page is hidde
 - **Watch folders**: transcribes new files automatically. A master on/off switch, plus pause per folder.
 - **Ask library**: ask questions across every transcript. Answers cite `[source @ time]` and open the recording at that moment.
 - **Study**: flashcards (Anki CSV), quizzes, and translated subtitles.
-- **Meetings · Any app**: mic and system audio as two tracks (You / Others). *Not built yet.*
+- **Meetings · Any app**: records any call, with your microphone and the computer's sound as two tracks (You / Others).
+
+**Screen recording** in both Meetings modules is done by OBS, or on Linux by Bolo itself (beta; choose it on the Meetings page). Bolo's recorder is built on OBS's own engine: MP4 that survives a crash, NVIDIA / AMD / Intel or processor encoding, a whole screen or one window, a webcam in the corner, pause, and **Choose for me**, which tests this computer and picks the settings.
 
 ## Files
 
@@ -76,6 +80,7 @@ Uninstalling leaves this folder in place.
 - Dev run: `cd desktop\src-tauri && cargo build`, then `target\debug\transcriber.exe`. In development the checkout folder is both the code and the data folder. CMake from the VS Build Tools must be on PATH (for libopus).
 - What differs per system is in `desktop/src-tauri/src/platform.rs`, `engine/osutil.py` and `desktop/src-tauri/tauri.<system>.conf.json`.
 - Installers: `cd desktop && npm ci && npx tauri build` builds the ones for the system you are on, in `desktop/src-tauri/target/release/bundle/`: NSIS on Windows; AppImage, deb and rpm on Linux; app and dmg on macOS (only buildable on a Mac).
+- Bolo's screen recorder (Linux): `recorder/bolo-recorder.c`, a small program on libobs that Bolo runs and talks to in JSON lines. `recorder/build.sh` builds it in Docker (about 5 minutes the first time); development builds use `recorder/dist` directly. To put it in the packages, add `--config src-tauri/tauri.recorder.conf.json` to the build command. Without it, the packages work but only offer OBS.
 - Linux build libraries: see `.github/actions/desktop-setup/action.yml`. Build release AppImages on the oldest distribution you want to support, as CI does (Ubuntu 22.04): they don't run on systems older than the one they were built on.
 
 ## Releasing
@@ -85,4 +90,10 @@ Versions follow [SemVer](https://semver.org/). Notes go in [CHANGELOG.md](CHANGE
 1. Move the `[Unreleased]` notes into a new `## [x.y.z] - date` section.
 2. Set the same version in `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/Cargo.toml`, `desktop/package.json` and `engine/about.py`.
 3. Commit (`chore(release): vx.y.z`), then tag and push: `git tag -a vx.y.z -m "vx.y.z" && git push --follow-tags`.
-4. The **Release** workflow builds the Windows, Linux and macOS packages on GitHub and publishes the release with the changelog notes. **CI** runs on every push and pull request.
+4. The **Release** workflow builds the Windows and Linux packages on GitHub, signs them for the in-app updater and publishes the release with the changelog notes. The macOS build is off; build it by hand on a Mac. **CI** runs on every push and pull request, on Windows only.
+
+Updates are signed. The workflow needs the private key as the repository secret `TAURI_SIGNING_PRIVATE_KEY`; its public half is in `tauri.conf.json`. Keep a backup of the key and never commit it: if it is lost, installed copies can no longer update themselves.
+
+## License
+
+[GPL-3.0-or-later](LICENSE). Bolo's screen recorder contains [OBS Studio](https://obsproject.com)'s libobs (GPL-2.0-or-later), FFmpeg and x264.

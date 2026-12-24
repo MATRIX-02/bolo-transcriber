@@ -18,7 +18,7 @@
   <div class="navlabel">App</div>
   <button class="tab" data-page="ai"><svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></svg>AI</button>
   <button class="tab" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
-  <button class="tab" data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>About</button>
+  <button class="tab" data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>About<i class="newdot" id="updDot" title="An update is available" hidden></i></button>
   <div class="navfoot">
     <div class="st"><i class="dot" id="dEngine"></i><span id="sEngine">Engine</span></div>
     <div class="st" id="stSession" hidden><i class="dot" id="dSession"></i><span id="sSession"></span></div>
@@ -29,6 +29,11 @@
 <!-- ================= TRANSCRIBE ================= -->
 <section class="page" id="transcribe">
   <div class="titlebar"><h1>Transcribe</h1><button class="help" data-help="transcribe">?</button></div>
+  <div class="card" id="recov" hidden>
+    <div class="head"><h2>A recording was cut off</h2><span class="hint">Bolo was closed in the middle of it</span></div>
+    <div class="meta">Everything up to that moment is saved: <b id="recovName"></b></div>
+    <div class="row"><button class="primary" id="recovGo">Transcribe it</button><button id="recovOpen">Show in folder</button><button class="ghost" id="recovNo">Dismiss</button></div>
+  </div>
   <div class="card" id="drop">
     <div class="head"><h2>Files</h2><span class="hint">Drop videos or audio anywhere in this window, or browse</span></div>
     <div class="files" id="files"></div>
@@ -96,6 +101,7 @@
       <button class="primary big" id="sesBtn">Start session</button></div>
   </div>
   <div id="sesBody">
+    <div class="capslot"></div>
     <div class="cards3">
       <div class="card stat"><div class="k">OBS</div><div class="v" id="hObs">—</div><div class="s" id="hObsSub"></div></div>
       <div class="card stat"><div class="k">Discord <button class="mini" id="dToggle" hidden></button></div><div class="v" id="hDiscord">—</div><div class="s" id="hDiscordSub"></div></div>
@@ -107,6 +113,7 @@
     <div class="card livebox"><div id="liveLines"><div class="empty">Lines appear a second or two after each person finishes a sentence, while OBS is recording.</div></div></div>
     <p class="hint">Live lines use a fast model, so expect a few mistakes. The full transcript made after you stop recording is the accurate one.</p>
   </div>
+  <div class="capsetupslot"></div>
   <details class="card" id="discordSetup"><summary><h2>Setup</h2><span class="hint grow">Bot token, your Discord ID, OBS connection, what happens after recording</span></summary>
     <div class="grid">
       <label class="field"><span class="fl">Bot token <button class="help" data-help="discord-bot">?</button></span><input type="password" id="s_bot_token" autocomplete="off"></label>
@@ -137,6 +144,16 @@
     <div class="sessionmain"><div><h2 id="rTitle">No session</h2><div class="meta" id="rSub"></div></div>
       <button class="primary big" id="rBtn">Start session</button></div>
   </div>
+  <div class="capslot">
+  <div class="card" id="capCard" hidden>
+    <div class="capgrid"><div class="cappic"><img id="capPic" alt="What is being recorded" hidden><span class="meta">The preview appears here</span></div>
+      <div class="capside"><h2 id="capTitle">Starting…</h2><div class="meta" id="capSub"></div>
+        <div class="row capbtns"><button class="primary" id="capRec">● Record</button><button id="capPause" hidden>Pause</button><button class="danger" id="capStop" hidden>Stop</button>
+          <select id="capKind" aria-label="What to record"><option value="screen">Whole screen</option><option value="window">One window</option></select><button id="capPick">Choose…</button></div>
+        <div class="hint" id="capOff" hidden>End the session and start it again to restart the recorder.</div></div></div>
+    <div class="notice" id="capMsg" hidden></div>
+  </div>
+  </div>
   <div class="cards3 recsides">
     <div class="card stat side" id="rYou"><div class="k">You · microphone</div><div class="v" id="rYouName">—</div><div class="meter"><i id="rYouLvl"></i></div><div class="s" id="rMic"></div></div>
     <div class="card stat side" id="rOthers"><div class="k">Others · computer sound</div><div class="v" id="rOthersName">—</div><div class="meter"><i id="rOthersLvl"></i></div><div class="s" id="rSpk"></div></div>
@@ -146,17 +163,53 @@
   <p class="hint">Wear headphones: with speakers, your microphone also picks up the other people and their words can show up as yours.</p>
   <div class="section"><h2>Live transcript</h2><span class="meta" id="rLiveMeta"></span></div>
   <div class="card livebox"><div id="rLines"><div class="empty">Lines appear a second or two after someone finishes a sentence. The full, accurate transcript is made when you stop.</div></div></div>
+  <div class="capsetupslot">
+  <details class="card" id="capSetup" hidden><summary><h2>Screen recorder</h2><span class="hint grow">Who records the screen, quality, webcam</span></summary>
+    <div class="grid">
+      <label class="field"><span class="fl">Record the screen with <button class="help" data-help="capture">?</button></span><select id="c_with"><option value="obs">OBS (a separate program)</option><option value="bolo">Bolo itself (beta)</option></select></label>
+    </div>
+    <div id="capFields" hidden>
+      <div class="caprec"><div><b>Recommended settings</b><div class="meta" id="c_recmsg"></div></div>
+        <select id="c_motion" aria-label="What you record"><option value="calls">Meetings and lectures</option><option value="motion">Games and video</option></select><button class="primary" id="c_recommend">Choose for me</button></div>
+      <div class="grid">
+        <label class="field">What to record<select id="c_source"><option value="screen">Whole screen</option><option value="window">One window</option></select></label>
+        <label class="field">Quality<select id="c_quality"><option value="small">Small files</option><option value="high">High</option><option value="best">Near lossless (large files)</option></select></label>
+        <label class="field">Frames per second<select id="c_fps"><option>30</option><option>60</option></select></label>
+        <label class="field">Resolution<select id="c_height"><option value="0">Same as the screen</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
+        <label class="field">File type<select id="c_format"><option value="mp4">MP4 (recommended)</option><option value="mov">MOV</option><option value="mkv">MKV</option></select></label>
+      </div>
+      <div class="grid" id="c_x11"><label class="field">Which one<select id="c_x11pick"></select></label></div>
+      <div class="grid">
+        <label class="field">Webcam in the corner<select id="c_camera"></select></label>
+        <label class="field">Corner<select id="c_corner"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option></select></label>
+        <label class="field">Webcam size<select id="c_camsize"><option value="15">Small</option><option value="20">Medium</option><option value="30">Large</option></select></label>
+      </div>
+      <div class="toggles"><label class="chip"><input type="checkbox" id="c_cursor"> Show the mouse pointer</label></div>
+      <details class="capadv"><summary>Advanced</summary><div class="grid">
+        <label class="field">Video format<select id="c_codec"></select></label>
+        <label class="field">Encoder<select id="c_encoder"></select></label>
+        <label class="field">Encoder speed<select id="c_preset"></select></label>
+        <label class="field">Fixed bitrate (kbit/s)<input id="c_bitrate" type="number" placeholder="Off: constant quality"></label>
+        <label class="field">Quality number (1-51, lower is better)<input id="c_level" type="number" placeholder="From Quality"></label>
+        <label class="field">Keyframe every (seconds)<input id="c_keyint" type="number"></label>
+        <label class="field">Sound (kbit/s per track)<select id="c_audio_kbps"><option>128</option><option>192</option><option>256</option><option>320</option></select></label>
+        <label class="field">File name<input id="c_name" placeholder="Meeting {date} {time}"></label>
+      </div></details>
+      <p class="hint">Recordings go to the folder set under Meetings · Any app. The sound is also saved separately, so a problem with the picture never costs you the transcript.</p>
+    </div>
+  </details>
+  </div>
   <details class="card" id="recSetup"><summary><h2>Setup</h2><span class="hint grow">Microphone, names, where recordings go</span></summary>
     <div class="grid">
       <label class="field">Microphone<select id="r_mic"></select></label>
-      <label class="field"><span class="fl">Folder for audio-only recordings</span><span class="row"><input id="r_folder" class="grow"><button id="r_pick">Choose…</button></span></label>
+      <label class="field"><span class="fl">Recordings folder</span><span class="row"><input id="r_folder" class="grow"><button id="r_pick">Choose…</button></span></label>
     </div>
     <div class="grid">
       <label class="field">Your name in transcripts<input id="r_you" placeholder="Your name from Settings, or &quot;You&quot;"></label>
       <label class="field">Name for the other side<input id="r_others" placeholder="Others"></label>
     </div>
     <div class="toggles">
-      <label class="chip" title="OBS records the screen; your mic and the computer sound are saved next to its video"><input type="checkbox" id="r_obs"> Record the screen with OBS</label>
+      <label class="chip" title="The screen is recorded too; your mic and the computer sound are saved next to the video"><input type="checkbox" id="r_obs"> Record the screen</label>
       <label class="chip"><input type="checkbox" id="r_auto"> Transcribe automatically when recording stops</label>
     </div>
     <div class="grid" id="rObsFields">
@@ -287,6 +340,9 @@
   <div class="titlebar"><h1>About</h1><button id="aboutDeps" title="pip install -r requirements.txt into the engine's Python">Install engine requirements</button><button id="aboutRun">Run checks again</button></div>
   <div class="card abouthead"><div class="logo big"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="#17181b" stroke="#3a3c43"/><rect x="9" y="5" width="6" height="2.2" rx="1.1" fill="#e59ab8"/><rect x="5" y="8.6" width="14" height="2.2" rx="1.1" fill="#e9e4d8"/><rect x="9.5" y="13.2" width="5" height="2.2" rx="1.1" fill="#7fa7d9"/><rect x="5" y="16.8" width="10" height="2.2" rx="1.1" fill="#e9e4d8"/></svg></div>
     <div><h2>Bolo <span class="meta" id="aboutVer"></span></h2><div class="meta">Local Whisper transcription with exact speaker names, AI with any provider, and study tools. Your audio never leaves this computer; only text you send to an AI provider does.</div></div></div>
+  <div class="card" id="aboutUpdate"><div class="updrow"><div><b id="updTitle">Updates</b><div class="meta" id="updMsg">Checking…</div></div>
+    <button id="updCheck">Check for updates</button><button id="updPage" hidden>Open the release page</button><button class="primary" id="updGo" hidden>Update and restart</button></div>
+    <div class="bar" id="updBar" hidden><i></i></div><div id="updNotes" hidden></div></div>
   <div class="section"><h2>What works on this computer</h2></div>
   <div class="card" id="aboutChecks"><div class="meta">Checking…</div></div>
   <div class="section"><h2>Guides</h2></div>
@@ -305,6 +361,7 @@
 <script src="library.js"></script>
 <script src="meetings.js"></script>
 <script src="recorder.js"></script>
+<script src="capture.js"></script>
 <script src="watch.js"></script>
 <script src="ask.js"></script>
 <script src="study.js"></script>

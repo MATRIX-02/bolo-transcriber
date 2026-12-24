@@ -23,6 +23,9 @@ __pycache__/
 desktop/node_modules/
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+recorder/pack/
+recorder/dist/
+recorder/dist.new/
 
 # --- editors / OS ---
 .vscode/
