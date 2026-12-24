@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-24
+
+### Changed
+- **New structure.** Bolo now has two pages: **Record** and **Library**. Everything else is in Settings.
+- **Record** works for every app. It shows a large live preview of what will be recorded, one Record button, sound meters, and the live transcript next to it. It replaces the pages Meetings · Discord and Meetings · Any app, and there are no sessions to start.
+- On Linux, Bolo's own recorder is the default. OBS is an option under Settings → Recording.
+- Names from Discord are an option for any recording ("Other people" on Record) instead of a page of their own. The bot joins when you record and leaves when you stop. A bot you already set up is kept, but choose the option once to use it.
+- **Library** now includes importing files and links, what is being transcribed, and Ask AI across all recordings. Flashcards, quizzes and translation are in each transcript under Study.
+- Settings save as you change them. The Modules page is gone.
+- New select lists with search and keyboard control, consistent fields, spacing and icons, and IBM Plex Sans as the text font in Latin and Devanagari.
+- "Install" appears only when a part of the transcription engine is missing, and "Use recommended" only when your recording settings differ from the recommended ones.
+
+### Fixed
+- A transcription engine that fails for another reason is no longer reported as not installed.
+
 ## [2.3.0] - 2026-12-24
 
 ### Added
@@ -84,7 +99,8 @@ The desktop app: modular, any-AI, installable.
 - Browser-based Whisper transcriber with pyannote speaker identification, watch folders and Gemini summaries.
 - Discord + OBS agent recording each speaker on their own track for exact names.
 
-[Unreleased]: ../../compare/v2.3.0...HEAD
+[Unreleased]: ../../compare/v2.4.0...HEAD
+[2.4.0]: ../../releases/tag/v2.4.0
 [2.3.0]: ../../releases/tag/v2.3.0
 [2.2.0]: ../../releases/tag/v2.2.0
 [2.1.0]: ../../releases/tag/v2.1.0
