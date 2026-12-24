@@ -71,8 +71,8 @@ pub async fn check_update(handle: AppHandle) -> Result<Info, String> {
 /// A session or recording must not be cut off by the restart.
 fn in_use(handle: &AppHandle) -> Result<(), String> {
     let app = handle.state::<App>();
-    if app.sh.status().session || app.rec.active() || app.sysrec.running() || app.capture.recording(&app.sh) {
-        return Err("A meeting session is running - end it first, then update".into());
+    if crate::busy(&app) {
+        return Err("Stop the recording first, then update".into());
     }
     Ok(())
 }

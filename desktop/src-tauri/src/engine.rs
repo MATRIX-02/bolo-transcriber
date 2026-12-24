@@ -48,6 +48,19 @@ impl Engine {
         Ok(())
     }
 
+    /// Why it does not start: the packages this Python lacks. Empty when they are all there and something else is wrong.
+    async fn missing(sh: &Shared) -> Vec<String> {
+        let sh = sh.clone();
+        tokio::task::spawn_blocking(move || {
+            let out = platform::command(settings::python(&sh)).current_dir(&sh.code).env("PYTHONPYCACHEPREFIX", sh.file("pycache")).env("TRANSCRIBER_DATA", &sh.root)
+                .args(["-c", "from engine.about import missing_parts as m; print('\\n'.join(m()))"]).stdin(Stdio::null()).stderr(Stdio::null()).output();
+            match out {
+                Ok(o) => String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(),
+                Err(_) => vec!["Python".into()],
+            }
+        }).await.unwrap_or_default()
+    }
+
     /// Supervisor loop: start, health-check every 2 s, restart when it exits.
     pub async fn run(self, sh: Shared) {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(3)).build().unwrap();
@@ -60,7 +73,7 @@ impl Engine {
                 if pid.is_some() && pid != ours {
                     sh.update(|s| {
                         s.engine.state = "error".into();
-                        s.engine.error = Some("Another Transcriber is running (Transcriber.bat window) - close it".into());
+                        s.engine.error = Some("Another copy of Bolo is already running. Close it first".into());
                     });
                     tokio::time::sleep(Duration::from_secs(3)).await;
                     continue;
@@ -71,7 +84,8 @@ impl Engine {
                 sh.update(|s| { s.engine.state = "starting".into(); s.engine.port = PORT; });
                 if backoff > 0 { tokio::time::sleep(Duration::from_secs(backoff)).await; }
                 if let Err(e) = self.spawn(&sh) {
-                    sh.update(|s| { s.engine.state = "error".into(); s.engine.error = Some(e); });
+                    let missing = Engine::missing(&sh).await;
+                    sh.update(|s| { s.engine.state = "error".into(); s.engine.error = Some(e); s.engine.missing = missing; });
                     backoff = 10;
                     continue;
                 }
@@ -84,16 +98,20 @@ impl Engine {
                 }
             }
             let ok = http.get(Engine::url("/health")).send().await.map(|r| r.status().is_success()).unwrap_or(false);
+            let exited = !ok && !matches!(self.child.lock().unwrap().as_mut().map(|c| c.try_wait()), Some(Ok(None)));
+            let missing = if exited { Engine::missing(&sh).await } else { vec![] };
             sh.update(|s| {
                 if ok {
                     s.engine.state = "running".into();
                     s.engine.error = None;
+                    s.engine.missing.clear();
                 } else if s.engine.state == "running" {
                     s.engine.state = "starting".into();
                 }
-                if !ok && !matches!(self.child.lock().unwrap().as_mut().map(|c| c.try_wait()), Some(Ok(None))) {
+                if exited {
                     s.engine.state = "error".into();
-                    s.engine.error = Some("Engine stopped - restarting. If it keeps failing: About → Install engine requirements, or open the logs".into());
+                    s.engine.error = Some("It stopped and is being started again. If this goes on, look in the logs".into());
+                    s.engine.missing = missing;
                 }
             });
             if ok { backoff = 0; }

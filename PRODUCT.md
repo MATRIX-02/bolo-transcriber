@@ -6,52 +6,56 @@
 
 web
 
-(A Tauri 2 desktop app for Windows: the UI is plain HTML/CSS/JS in a WebView2 window, `desktop/ui/`.)
+(A Tauri 2 desktop app for Windows, Linux and macOS: the UI is plain HTML/CSS/JS in a web view, `desktop/ui/`.)
 
 ## Users
 
 - **The owner and people they share it with.** That includes friends and teammates who are less technical, so every screen must be usable without reading docs.
 - **Jobs, all confirmed as primary:**
-  - Meetings and calls (Discord + OBS sessions), where *exactly who said what* matters.
+  - Meetings and calls in any app, where *exactly who said what* matters.
   - Transcribing videos and content: YouTube, reels, podcasts, downloaded media.
   - Classes and studying: recorded lectures, often in Hindi or Hinglish, then read, searched, and turned into flashcards and quizzes.
 
 ## Product Purpose
 
-Turn any recording into an accurate, searchable, speaker-labelled transcript on your own computer, then do useful work with it (ask, study, export). Success: you drop in a file or start a meeting, and come back to a transcript you can trust and act on without fixing it.
+Record anything that happens on the computer, or take a recording that already exists, and turn it into an accurate, searchable, speaker-labelled transcript on your own computer, then do useful work with it (ask, study, export). Success: you drop in a file or start a meeting, and come back to a transcript you can trust and act on without fixing it.
 
 ## Positioning
 
-- **Local and private:** Whisper runs on the user's own GPU. Nothing leaves the machine except AI requests the user explicitly makes with their own key.
-- **Exact speaker names in Discord meetings:** each person is recorded on their own track, so names stay correct even when people talk over each other. Guessed speaker labels can't do this.
+- **Local and private:** Whisper runs on the user's own computer. Nothing leaves the machine except AI requests the user explicitly makes with their own key.
+- **Works with every app:** one Record button takes the screen, the microphone and the computer's sound, whatever the call runs in. Nothing else has to be installed or open.
+- **Exact speaker names, as an add-on for Discord:** a bot of the user's own records each person on their own track. This is an option of recording, never the main path.
 - **Any AI provider:** the user brings any key (Anthropic, OpenAI, Gemini, OpenRouter, local Ollama). There is no built-in summary; the user writes their own actions.
 
 ## Operating Context
 
-- **Windows desktop with an NVIDIA GPU**, running alongside OBS and Discord.
+- **A desktop or laptop**, often with an NVIDIA GPU, running next to the call or video that is recorded.
 - **Recordings stay where they are:** files live in the user's own folders. Outputs (`.txt`, `.srt`, `.transcript.json`, notes `.md`) are written next to the original.
 - **Typical sessions:**
-  - Drop files, wait for the jobs.
+  - Check the preview, record a call with live lines, stop, open the transcript.
+  - Import files or a link.
   - Open a transcript and read, edit or rename speakers.
-  - Run a meeting session with live lines.
   - Search the library.
   - Make study material.
 
 ## Capabilities and Constraints
 
-- **Core:** Transcribe (files, links) and Library (search, viewer with Ask AI, Notes and exports).
-- **Optional modules, switchable on or off:** Meetings · Discord, Watch folders, Ask library, Study, Meetings · Any app (not built yet).
-- **App pages:** AI providers, Settings (General / Modules / Transcription / Models), and About (live checks).
+- **Record (home):** live preview, one Record button, sources, live transcript.
+- **Library:** transcripts, search, Ask AI across all of them, Import (files, links), work in progress. The viewer has Transcript, Ask AI, Study and Notes.
+- **Settings:** General, Recording, Transcription, Models, AI, Discord names, Watch folders, About. Everything saves as it is changed.
+- **Options, not features of their own:** OBS as the screen recorder, Discord names, watch folders.
 - **Constraints:**
-  - Every page has "?" step-by-step help.
-  - Discord/OBS connect only during a session.
+  - Step-by-step guides open from links where they are needed, and from About.
+  - Microphone and screen are only used on the Record page or while recording. Discord and OBS connect only when chosen.
+  - A button is shown only when it would do something (Install, Use recommended).
+  - Bolo's own screen recorder is Linux only so far. Elsewhere it is sound, or the screen through OBS.
   - The UI is vanilla JS: one file per page, classic scripts sharing a global scope. There is no framework or bundler.
   - It is offline-capable: no web fonts or CDN assets at runtime.
-- **Name:** open. The user approved proposing a new name with the new logo.
+- **Name:** Bolo.
 
 ## Brand Commitments
 
-None binding. The current name "Transcriber" and the blue waveform logo may be replaced.
+The name Bolo, its script-page logo and the "screenplay" look (see DESIGN.md).
 
 ## Evidence on Hand
 

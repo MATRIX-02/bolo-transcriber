@@ -8,7 +8,7 @@
  *           {"cmd": "pause"} {"cmd": "resume"} {"cmd": "stop"} {"cmd": "close"} {"cmd": "quit"}
  *           {"cmd": "camera", ...}     add, move or remove the webcam, also while recording
  *           {"cmd": "audio"}           the default microphone or speakers changed: use the new ones
- *           {"cmd": "preview", "on"}   small JPEG pictures of what is recorded
+ *           {"cmd": "preview", "on", "width", "fps"}   small JPEG pictures of what is recorded
  *           {"cmd": "recommend", ...}  measure this computer and suggest settings
  * Events    hello, source (ready | waiting | cancelled | lost), started, stats, stopped, preview, recommended, error
  *
@@ -741,6 +741,7 @@ static void finished(void)
 
 static struct {
 	volatile bool on;
+	volatile uint32_t want_w, fps; /* 0: 640 wide, 2 a second */
 	uint64_t next;
 	gs_texrender_t *tex;
 	gs_stagesurf_t *stage;
@@ -832,10 +833,10 @@ static void on_rendered(void *param)
 	}
 	uint64_t now = os_gettime_ns();
 	if (now < P.next) return;
-	P.next = now + 500000000ULL;
+	P.next = now + 1000000000ULL / (P.fps ? P.fps : 2);
 	struct obs_video_info v;
 	if (!obs_get_video_info(&v)) return;
-	uint32_t w = 640, h = (uint32_t)((uint64_t)w * v.base_height / v.base_width) & ~1u;
+	uint32_t w = (P.want_w ? P.want_w : 640) & ~1u, h = (uint32_t)((uint64_t)w * v.base_height / v.base_width) & ~1u;
 	if (h < 2) return;
 	if ((w != P.w || h != P.h || !P.stage) && !preview_init(w, h)) {
 		P.on = false;
@@ -1091,7 +1092,11 @@ static bool command(const char *line) /* false = quit */
 	else if (!strcmp(cmd, "stop")) stop("");
 	else if (!strcmp(cmd, "camera")) { if (S.cfg && S.ready) set_camera(c); }
 	else if (!strcmp(cmd, "audio")) reopen_audio();
-	else if (!strcmp(cmd, "preview")) P.on = obs_data_get_bool(c, "on");
+	else if (!strcmp(cmd, "preview")) {
+		P.want_w = (uint32_t)obs_data_get_int(c, "width");
+		P.fps = (uint32_t)obs_data_get_int(c, "fps");
+		P.on = obs_data_get_bool(c, "on");
+	}
 	else if (!strcmp(cmd, "recommend")) recommend(c);
 	else if (!strcmp(cmd, "hello")) hello();
 	else if (!strcmp(cmd, "close")) { if (!S.recording) close_source(); }

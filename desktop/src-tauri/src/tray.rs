@@ -17,22 +17,18 @@ pub fn show(app: &AppHandle, page: Option<&str>) {
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let status = MenuItem::with_id(app, "status", "Starting…", false, None::<&str>)?;
-    let session = MenuItem::with_id(app, "session", "Start Discord session", true, None::<&str>)?;
-    let discord = MenuItem::with_id(app, "discord", "Leave voice channel", false, None::<&str>)?;
-    let rec = MenuItem::with_id(app, "recorder", "Record a call (Any app)", true, None::<&str>)?;
-    let video = MenuItem::with_id(app, "video", "Start screen recording", false, None::<&str>)?;
+    let rec = MenuItem::with_id(app, "record", "Start recording", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pause recording", false, None::<&str>)?;
+    let discord = MenuItem::with_id(app, "discord", "Connect Discord names", false, None::<&str>)?;
     let menu = Menu::with_items(app, &[
         &status,
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "open", "Open Bolo", true, None::<&str>)?,
         &MenuItem::with_id(app, "library", "Library", true, None::<&str>)?,
         &PredefinedMenuItem::separator(app)?,
-        &session,
-        &discord,
         &rec,
-        &video,
         &pause,
+        &discord,
         &PredefinedMenuItem::separator(app)?,
         &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
     ])?;
@@ -42,13 +38,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id.as_ref() {
-            "open" => show(app, Some("transcribe")),
+            "open" => show(app, None),
             "library" => show(app, Some("library")),
-            "session" => crate::toggle_session(app),
+            "record" => crate::tray_record(app, false),
+            "pause" => crate::tray_record(app, true),
             "discord" => crate::toggle_discord(app),
-            "recorder" => crate::toggle_recorder(app),
-            "video" => crate::capture::tray(app, false),
-            "pause" => crate::capture::tray(app, true),
             "quit" => crate::quit(app),
             _ => {}
         })
@@ -58,60 +52,38 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
-    app.manage(TrayMenu(status, session, discord, rec, video, pause));
+    app.manage(TrayMenu { status, rec, pause, discord });
     Ok(())
 }
 
-struct TrayMenu(MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>, MenuItem<tauri::Wry>);
+struct TrayMenu { status: MenuItem<tauri::Wry>, rec: MenuItem<tauri::Wry>, pause: MenuItem<tauri::Wry>, discord: MenuItem<tauri::Wry> }
 
 pub fn summary(s: &Status) -> String {
-    if s.recorder.state == "recording" {
-        let t = s.recorder.elapsed as u64;
-        return format!("● Recording call {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60);
+    let r = &s.recorder;
+    let t = r.elapsed as u64;
+    match r.state.as_str() {
+        "recording" => format!("● Recording {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60),
+        "paused" => format!("Paused at {}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60),
+        "saving" => "Saving the recording…".into(),
+        "live" => "Live transcript, not recording".into(),
+        _ if s.engine.state == "running" => "Ready".into(),
+        _ if s.engine.state == "error" => "The transcription engine needs attention".into(),
+        _ => "Getting the transcription engine ready…".into(),
     }
-    if s.recorder.session {
-        return if s.obs.state == "builtin" { "Call session · ready to record".into() } else if s.obs.state == "connected" { "Call session · waiting for OBS to record".into() } else { "Call session · OBS offline".into() };
-    }
-    if s.obs.recording {
-        let t = s.obs.elapsed as u64;
-        let who = if s.discord.channel.is_some() { format!(" · {} tracks", s.discord.tracks) } else { " · bot not in voice!".into() };
-        return format!("● Recording {}:{:02}:{:02}{who}", t / 3600, t / 60 % 60, t % 60);
-    }
-    if !s.session {
-        return if s.engine.state == "running" { "Ready".into() } else { "Engine starting…".into() };
-    }
-    let d = if s.discord.paused { "Discord disconnected".to_string() } else { match (&s.discord.channel, s.discord.state.as_str()) {
-        (Some(c), _) => format!("#{c}"),
-        (None, "online") => "bot online".into(),
-        (None, "off") => "Discord off".into(),
-        _ => "bot offline".into(),
-    } };
-    let o = if s.obs.state == "builtin" { "Recorder ready" } else if s.obs.state == "connected" { "OBS ready" } else { "OBS offline" };
-    let e = if s.engine.state == "running" { "" } else { " · engine starting" };
-    format!("{o} · {d}{e}")
 }
 
 pub fn refresh(app: &AppHandle, s: &Status) {
     let text = summary(s);
     if let Some(m) = app.try_state::<TrayMenu>() {
-        let _ = m.0.set_text(&text);
-        let _ = m.1.set_text(if s.session { "End Discord session" } else { "Start Discord session" });
-        let _ = m.1.set_enabled(s.discord_module || s.session);
-        let _ = m.2.set_text(if s.discord.paused { "Rejoin voice channel" } else { "Leave voice channel" });
-        let _ = m.2.set_enabled(s.session && s.discord.state == "online");
-        let _ = m.3.set_text(match s.recorder.state.as_str() {
-            "off" | "" => "Record a call (Any app)",
-            "saving" => "Saving call recording…",
-            _ if s.recorder.session => "End call session",
-            _ => "Stop call recording",
-        });
-        let _ = m.3.set_enabled(s.recorder.state != "saving");
-        let cap = s.capture.state.as_str();
-        let busy = matches!(cap, "recording" | "paused");
-        let _ = m.4.set_text(if busy { "Stop screen recording" } else { "Start screen recording" });
-        let _ = m.4.set_enabled(s.obs.state == "builtin" && (busy || matches!(cap, "ready" | "idle")));
-        let _ = m.5.set_text(if cap == "paused" { "Resume recording" } else { "Pause recording" });
-        let _ = m.5.set_enabled(busy);
+        let _ = m.status.set_text(&text);
+        let state = s.recorder.state.as_str();
+        let rec = matches!(state, "recording" | "paused");
+        let _ = m.rec.set_text(if rec { "Stop and transcribe" } else { "Start recording" });
+        let _ = m.rec.set_enabled(state != "saving");
+        let _ = m.pause.set_text(if state == "paused" { "Resume recording" } else { "Pause recording" });
+        let _ = m.pause.set_enabled(rec);
+        let _ = m.discord.set_text(if s.discord_on { "Disconnect Discord names" } else { "Connect Discord names" });
+        let _ = m.discord.set_enabled(s.discord_names || s.discord_on);
     }
     if let Some(t) = app.tray_by_id(ID) { let _ = t.set_tooltip(Some(format!("Bolo - {text}"))); }
 }

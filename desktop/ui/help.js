@@ -1,154 +1,91 @@
 "use strict";
-// Help topics for every "?" button: a title, numbered steps, and tips. Shown in the side panel.
+// Guides, shown in the side panel: a title, numbered steps, and tips. Opened by any [data-help] button.
 const HELP = {
-  transcribe: { title: "Transcribe files", steps: [
-    "Drop videos or audio anywhere on this window, or click <b>Browse files…</b>. You can add many at once.",
-    "<b>Model</b>: large-v3 is the most accurate (best for Hindi/Hinglish). turbo is almost as good and ~4x faster. Models you haven't downloaded yet download on first use.",
-    "<b>Language</b>: leave on Auto-detect unless the recording mixes languages - then pick the main one.",
-    "<b>Identify speakers</b> labels lines as Speaker 1, Speaker 2… You can rename them later in the Library. It needs a Hugging Face token (Settings → General).",
-    "<b>Fast mode</b> processes several chunks at once on a GPU. It's turned off automatically when identifying speakers.",
-    "Click <b>Transcribe</b>. Progress and the text appear under Jobs. Files are saved next to the original: <code>name.txt</code>, <code>name.srt</code>.",
-    "When it's done, click <b>Open in viewer</b> to read, fix, rename speakers or ask AI about it."],
-    tips: ["Close other GPU-heavy apps (games, video export) for the fastest results.", "You can keep adding files while one is running - they queue up."] },
-  urlimport: { title: "Transcribe from a link", steps: [
-    "Copy a link from YouTube, Vimeo, X, Instagram, a podcast page, or most video sites.",
-    "Paste it in the link box. Tick <b>Keep video</b> to save the video too (otherwise only the audio is downloaded - smaller and faster).",
-    "Tick <b>Whole playlist</b> if the link is a playlist and you want every item.",
-    "Click <b>Transcribe</b>. The download shows as a job, then transcription starts automatically.",
-    "Downloads are saved in the Transcriber folder in your Videos (change it in Settings → Modules → URL import)."],
-    tips: ["Only download content you have the right to use.", "If a site stops working, update the downloader: <code>pip install -U yt-dlp</code>."] },
-  library: { title: "Library", steps: [
-    "Every transcript you've made is listed here, newest first.",
-    "Type in the search box to filter by title or speaker. Words that were <b>said</b> in any recording show as results above the list - click one to jump straight to that moment.",
-    "Click a transcript to open the viewer."] },
-  viewer: { title: "The transcript viewer", steps: [
-    "Click a timestamp to play the video from that line. <b>Follow video</b> keeps the current line in view.",
-    "Click any line's text to fix a mistake. Edited lines get an orange mark.",
-    "Under <b>Speakers</b>, type real names (e.g. Speaker 1 → Rahul) - every line updates.",
-    "Click a speaker name on a line to move that line to the next speaker if it's wrong.",
-    "Press <b>Save</b> (Ctrl+S). The .txt and .srt files are rewritten with your changes.",
-    "<b>Ask AI</b> tab: ask anything about this recording or run a saved action. <b>Save</b> on an answer stores it as <code>name - title.md</code> (shown in the Notes tab).",
-    "<b>Export</b> buttons make a Markdown, Word or PDF document of the transcript and its notes."] },
-  ai: { title: "AI with any provider", steps: [
-    "Open the <b>AI</b> page.",
-    "Pick a provider and paste its key (see \"Getting a key\" below). Keys are saved only on this computer, in <code>ai_keys.json</code>.",
-    "Click <b>Test</b>. It checks the key and loads every model your key can use.",
-    "Choose a model, then set it as the <b>Default</b> at the top.",
-    "In the Library viewer's <b>Ask AI</b> tab, type any request about the transcript, or click a saved action.",
-    "Long recordings are handled automatically: if a transcript is longer than the model can read at once, it's read in parts and combined."],
-    tips: ["Anthropic: get a key at console.anthropic.com → Settings → API keys.", "OpenAI: platform.openai.com → API keys.", "Gemini: aistudio.google.com → Get API key (has a free tier).",
-      "OpenRouter: one key for hundreds of models (openrouter.ai/keys).", "Free & offline: install Ollama, run <code>ollama pull llama3.1</code>, then use the OpenAI-compatible provider with URL <code>http://localhost:11434/v1</code> (no key)."] },
-  "ai-tokens": { title: "Max answer length", steps: [
-    "This caps how long one AI answer can be, in tokens (about ¾ of a word each).",
-    "16000 is plenty for long notes. Lower it to save cost; raise it if answers end with \"cut off\".",
-    "It doesn't limit how much transcript the AI can read - that depends on the model."] },
-  "ai-actions": { title: "Saved actions", steps: [
-    "Click <b>+ Add action</b>, give it a short name (the button label) and write the instruction.",
-    "Write it like you'd ask a person: \"Make study notes with a section per topic and a homework list at the end.\"",
-    "Use variables: <code>{speakers}</code> (names in the recording), <code>{my_name}</code> (Settings → General), <code>{title}</code>, <code>{language}</code>.",
-    "Click <b>Save</b>. The action appears as a button in the viewer's Ask AI tab.",
-    "Nothing is built in - make exactly the actions you want (summary, minutes, homework list, translation…)."] },
-  capture: { title: "Recording the screen without OBS", steps: [
-    "Under <b>Record the screen with</b>, choose <b>Bolo itself</b>. Bolo then uses OBS's recording engine directly; OBS doesn't need to be installed or open.",
-    "Click <b>Choose for me</b>. Bolo tests this computer for a few seconds and picks the encoder, size and frame rate it can keep up with. You can change anything afterwards.",
-    "Start a session. The first time, your desktop asks which screen or window to share. Bolo remembers the choice where the desktop allows it; <b>Choose…</b> asks again.",
-    "Check the preview, then press <b>Record</b>. <b>Pause</b> leaves a part out. <b>Stop</b> saves the video and starts the transcript.",
-    "The webcam can be added, moved or removed while you record."],
-    tips: ["MP4 files are written in complete pieces: after a crash or power cut the video still plays, except for the last few seconds.", "Each video has three sound tracks: everything, only you, only the others.",
-      "This recorder is new (beta). For a recording you can't repeat, use OBS until you have tried it a few times."] },
-  discord: { title: "Meetings · Discord", steps: [
-    "One-time: create a bot and paste its token, your Discord user ID and the OBS WebSocket password in <b>Setup</b> below (each has its own ?).",
-    "Click <b>Start session</b>. The app connects to OBS and logs the bot in. Nothing connects before you do this.",
-    "Join a voice channel in Discord. The bot follows you in (muted) and records <b>each person on their own track</b>.",
-    "Start recording in OBS. Your video is exactly what OBS records - the bot only adds separate per-person audio files next to it.",
-    "Watch the live transcript here while you talk.",
-    "Stop recording in OBS. The recording is transcribed automatically with exact names - even when people talk over each other.",
-    "Click <b>End session</b> when you're done. The bot leaves and OBS is disconnected."],
-    tips: ["<b>Leave voice</b> (on the Discord card) keeps the session but stops the bot following you - handy for private calls.", "If the bot doesn't join, check it has View Channel + Connect permission on that channel."] },
-  "discord-bot": { title: "Getting a bot token", steps: [
-    "Open <b>discord.com/developers/applications</b> and click <b>New Application</b> (or use an existing bot - it can do this alongside its other jobs).",
-    "Go to <b>Bot</b> → <b>Reset Token</b> → copy it and paste it here. Treat it like a password.",
-    "On the same page, no privileged intents are needed.",
-    "Go to <b>OAuth2 → URL Generator</b>: tick <b>bot</b>, then permissions <b>View Channels</b> and <b>Connect</b>.",
-    "Open the generated link and add the bot to your server."] },
-  "discord-id": { title: "Your Discord user ID", steps: [
-    "In Discord: <b>User Settings → Advanced → Developer Mode</b> on.",
-    "Right-click your own name → <b>Copy User ID</b>.",
-    "Paste it here. Add more IDs separated by commas if the bot should follow other accounts too (e.g. your PTB account)."] },
-  obs: { title: "Connecting OBS", steps: [
-    "In OBS: <b>Tools → WebSocket Server Settings</b>.",
-    "Tick <b>Enable WebSocket server</b>. Port is usually 4455.",
-    "Click <b>Show Connect Info</b> and copy the <b>Server Password</b>.",
-    "Paste it here and click <b>Save setup</b>."] },
-  recorder: { title: "Meetings · Any app", steps: [
-    "Put on headphones and join your call in any app (Zoom, Meet, Teams, a browser…).",
-    "Click <b>Start session</b>. Bolo connects to OBS and starts listening to your microphone (<b>You</b>) and everything your computer plays (<b>Others</b>). The live transcript starts right away.",
-    "Start recording in OBS. OBS records the screen as usual; Bolo saves both sides as separate tracks on the same timeline.",
-    "Stop recording in OBS. The tracks are put next to the video as <code>&lt;video&gt;.tracks</code> and the video is transcribed automatically, with your lines under your name.",
-    "Click <b>End session</b> when you are done. With <b>Identify speakers</b> on (Transcribe page), the other side is split into Speaker 1, Speaker 2… once it has 30 seconds of speech; rename them in the Library."],
-    tips: ["No OBS? Untick <b>Record the screen with OBS</b> in Setup: Start/Stop then records audio only and saves <code>Meeting …wav</code> in your folder.",
-      "OBS needs its WebSocket server on (OBS → Tools → WebSocket Server Settings). The connection settings are the same as the Discord module's.",
-      "Without headphones your mic hears the others too, so some of their words can be labelled as yours.",
-      "The other side is your current default speakers or headphones (your system's sound settings). Notification sounds and music are recorded too."] },
-  watch: { title: "Watch folders", steps: [
-    "Pick model, language and speaker settings for the folder, then click <b>Choose folder…</b>.",
-    "Tick <b>Also transcribe files already in it</b> to process everything there now; otherwise only new files are.",
-    "The big switch turns watching on or off for all folders. <b>Pause</b> stops a single folder.",
-    "A new file is transcribed once it has stopped growing for ~20 seconds (so half-copied files are skipped).",
-    "<b>Transcribe missing now</b> queues every file in the folder that has no transcript yet."],
-    tips: ["Point it at your OBS or phone-sync folder to get transcripts without doing anything."] },
-  ask: { title: "Ask your library", steps: [
-    "Type a question about anything you've recorded. Use words that were actually said (names, topics).",
-    "The app searches every transcript, picks the matching moments, and the AI answers only from them.",
-    "Numbers like <b>[2 @ 0:14:05]</b> are sources - click them to open that recording at that moment.",
-    "If nothing matches, try other words. It can't answer about recordings that aren't transcribed yet."],
-    tips: ["Needs an AI provider (AI page)."] },
-  study: { title: "Study tools", steps: [
-    "Pick a transcript and (optionally) the language to write in.",
-    "<b>Flashcards</b>: flip through them here, then save as CSV and import into Anki (File → Import).",
-    "<b>Quiz</b>: answer each question; you'll see the right answer and why.",
-    "<b>Translate</b>: creates <code>name.Hindi.srt</code> etc. - load it as subtitles in any player.",
-    "<b>Export</b>: a document with the transcript and every AI note you saved for it."],
-    tips: ["Flashcards, quiz and translate need an AI provider (AI page). Export doesn't."] },
-  speakers: { title: "Identify speakers (Hugging Face token)", steps: [
+  record: { title: "Recording a call or a lesson", steps: [
+    "On <b>Record</b>, press <b>Show preview</b> and pick the screen or window. You see exactly what will be recorded. Nothing is saved yet.",
+    "Check that both sound meters move: <b>Your microphone</b> when you speak, <b>Computer sound</b> when the others do.",
+    "Press <b>Record</b>. A draft transcript appears on the right while people talk. <b>Pause</b> leaves a part out.",
+    "Press <b>Stop</b>. The video is saved and the accurate transcript is written. Open it from the panel on the right or from the Library."],
+    tips: ["It works with every app: Zoom, Meet, Teams, Discord, a browser, a video player.", "Wear headphones. Otherwise your microphone hears the others too, and some of their words are marked as yours.",
+      "Notification sounds and music are recorded as well.", "MP4 files are written in complete pieces: after a crash or a power cut the video still plays, except for the last few seconds.",
+      "Each video has three sound tracks: everything, only you, only the others."] },
+  import: { title: "Transcribing files and links", steps: [
+    "Press <b>Import</b>, or drop files anywhere on the window. You can add many at once.",
+    "Or paste a link from YouTube, Vimeo, X, Instagram, a podcast page and most video sites. Only the sound is downloaded unless you tick <b>Keep the video</b>.",
+    "Choose the language that is spoken most. <b>Auto-detect</b> is fine when there is only one.",
+    "Press <b>Transcribe</b>. Progress shows at the top of the Library. The text and subtitles are saved next to the original."],
+    tips: ["You can keep adding files. They wait their turn.", "Only download what you have the right to use."] },
+  viewer: { title: "Correcting a transcript", steps: [
+    "Click a time to play the recording from that line.",
+    "Click the text of a line to correct it.",
+    "Under <b>Speakers</b>, type real names, for example Speaker 1 becomes Rahul. Every line follows.",
+    "Click the name on one line to give that line to the next speaker.",
+    "Press <b>Save</b> or Ctrl+S. The text and subtitle files are updated too.",
+    "<b>Export</b> makes a Markdown, Word or PDF document of the transcript and its notes."] },
+  ask: { title: "Asking about your recordings", steps: [
+    "In the Library, switch the search field to <b>Ask AI</b> and type a question. Use words that were really said, such as names and topics.",
+    "The AI answers only from the matching moments in your transcripts.",
+    "Times in the answer are links. Click one to open that recording at that moment.",
+    "To ask about one recording only, open it and use its <b>Ask AI</b> tab."] },
+  study: { title: "Flashcards, quizzes and translation", steps: [
+    "Open a transcript in the Library and choose <b>Study</b>.",
+    "<b>Flashcards</b>: click a card to turn it. <b>Save for Anki</b> makes a file for Anki's File → Import.",
+    "<b>Quiz</b>: pick an answer to see whether it is right, and why.",
+    "<b>Translate</b> writes subtitles in the new language with the same timings. Load them in any player."] },
+  speakers: { title: "Telling speakers apart", steps: [
     "Create a free account at <b>huggingface.co</b>.",
     "Open <b>huggingface.co/pyannote/speaker-diarization-community-1</b> and accept the terms.",
-    "Go to <b>Settings → Access Tokens</b>, create a token (Read is enough), copy it.",
-    "Paste it in Settings → General → Hugging Face token and Save."] },
-  transcription: { title: "Transcription settings", steps: [
-    "<b>Model</b> and <b>Language</b> are the defaults on the Transcribe page.",
-    "<b>Device</b>: Auto uses your NVIDIA GPU if there is one, otherwise the CPU.",
-    "Turn on <b>Advanced</b> for every setting Whisper has - beam size, voice detection, a vocabulary prompt, speaker counts and more. Each row explains itself and has ↺ to reset."],
-    tips: ["Biggest accuracy win: put names and jargon in <b>Vocabulary prompt</b>.", "Wrong speaker count? Set Min/Max speakers when you know how many people talked."] },
-  models: { title: "Models", steps: [
-    "Click <b>Download</b> on any model. Progress shows on the row; you can keep working.",
-    "<b>Use</b> makes it the default for new transcriptions. <b>Live</b> makes it the model for live meeting lines (pick a small, fast one).",
-    "<b>Delete</b> frees disk space; it downloads again if you use it later.",
-    "To use a model not listed, paste its Hugging Face name (owner/model) under <b>Add any model</b>, or point to a folder with a converted model."],
-    tips: ["Only CTranslate2 (faster-whisper) models work. Search Hugging Face for \"faster-whisper\" or \"ct2\".", "large-v3 needs ~3 GB of disk and ~5 GB of GPU memory."] },
-  engine: { title: "The engine", steps: [
-    "Transcription runs in a Python engine the app starts in the background.",
-    "If something is stuck, click <b>Restart engine</b>. Jobs in progress are lost; finished files are safe.",
-    "<b>Open logs folder</b> shows engine.log and app.log - send those when reporting a problem."] },
-  modules: { title: "Modules", steps: [
-    "The core (Transcribe, Library, AI, Settings, About) is always on.",
-    "Each module adds a page to the sidebar. Off modules are hidden and use no resources.",
-    "Discord meetings never connect by themselves - you start a session (or tick \"start when the app opens\")."] },
+    "Go to <b>Settings → Access Tokens</b> there, create a token with Read access and copy it.",
+    "Paste it in Settings → Transcription, under Telling speakers apart."],
+    tips: ["Voices are compared on this computer. The token is only used to download the model."] },
+  ai: { title: "Setting up an AI", steps: [
+    "Open <b>Settings → AI</b> and click a provider.",
+    "Paste its key. Bolo tests it at once and loads the models your key can use. Keys stay on this computer.",
+    "Pick a model, then press <b>Use as default</b>."],
+    tips: ["Anthropic: console.anthropic.com → Settings → API keys.", "OpenAI: platform.openai.com → API keys.", "Gemini: aistudio.google.com → Get API key. It has a free tier.",
+      "OpenRouter: one key for hundreds of models, at openrouter.ai/keys.", "Free and offline: install Ollama, run <code>ollama pull llama3.1</code>, then use the OpenAI-compatible provider with the address <code>http://localhost:11434/v1</code> and no key."] },
+  "ai-actions": { title: "One-click prompts", steps: [
+    "Press <b>Add a prompt</b>. The name becomes a button in every transcript's Ask AI tab.",
+    "Write it the way you would ask a person: \"Make study notes with a section per topic and a homework list at the end.\"",
+    "These are filled in for you: <code>{speakers}</code>, <code>{my_name}</code>, <code>{title}</code> and <code>{language}</code>."] },
+  discord: { title: "Names from Discord", steps: [
+    "Make a bot and paste its token and your user ID in Settings → Discord names. This is needed once.",
+    "On Record, set <b>Other people</b> to <b>Names from Discord</b>.",
+    "Join a voice channel, then press <b>Record</b>. The bot joins you, muted, and records each person on their own track.",
+    "When you stop, the bot leaves. The transcript has everyone's real name, even where people talk over each other."],
+    tips: ["If the bot does not join, check that it may see and connect to that channel.", "If the bot hears nobody, the ordinary recording of your computer's sound is used instead."] },
+  "discord-bot": { title: "Making a Discord bot", steps: [
+    "Open <b>discord.com/developers/applications</b> and press <b>New Application</b>, or open a bot you already have.",
+    "Go to <b>Bot</b>, press <b>Reset Token</b>, copy the token and paste it in Bolo. Treat it like a password.",
+    "Go to <b>OAuth2 → URL Generator</b>. Tick <b>bot</b>, then the permissions <b>View Channels</b> and <b>Connect</b>.",
+    "Open the link it makes and add the bot to your server."] },
+  "discord-id": { title: "Finding your Discord user ID", steps: [
+    "In Discord, open <b>User Settings → Advanced</b> and turn on <b>Developer Mode</b>.",
+    "Right-click your own name and choose <b>Copy User ID</b>.",
+    "Paste it in Bolo. Separate several accounts with commas."] },
+  models: { title: "Choosing a model", steps: [
+    "<b>large-v3</b> is the most accurate, and the best for Hindi and mixed speech. It needs about 3 GB of disk space.",
+    "<b>turbo</b> is almost as good and about four times faster.",
+    "Without an NVIDIA graphics card, <b>small</b> or <b>medium</b> are more comfortable.",
+    "The live transcript uses its own model, set in Settings → Transcription. Pick a small one, so it keeps up."],
+    tips: ["Put names and jargon in <b>Vocabulary prompt</b> under Transcription → Advanced. It helps more than anything else."] },
+  obs: { title: "Using OBS for the screen", steps: [
+    "In OBS, open <b>Tools → WebSocket Server Settings</b> and tick <b>Enable WebSocket server</b>.",
+    "Press <b>Show Connect Info</b> and copy the password.",
+    "In Bolo, open Settings → Recording → Use OBS for the screen instead. Switch it on and paste the password.",
+    "The Record button in Bolo now starts and stops OBS too. Starting in OBS works as well."] },
 };
 
-function helpHtml(id) {
-  const h = HELP[id]; if (!h) return null;
-  return `<ol>${h.steps.map(s => `<li>${s}</li>`).join("")}</ol>` + (h.tips ? `<div class="tips"><b>Tips</b><ul>${h.tips.map(t => `<li>${t}</li>`).join("")}</ul></div>` : "");
-}
 function openHelp(id) {
   const h = HELP[id]; if (!h) return;
   document.getElementById("helpTitle").textContent = h.title;
-  document.getElementById("helpBody").innerHTML = helpHtml(id);
-  document.getElementById("helpPanel").hidden = false;
+  document.getElementById("helpBody").innerHTML = `<ol>${h.steps.map(s => `<li>${s}</li>`).join("")}</ol>` + (h.tips ? `<div class="tips"><b>Good to know</b><ul>${h.tips.map(t => `<li>${t}</li>`).join("")}</ul></div>` : "");
+  document.getElementById("helpPanel").hidden = false; document.getElementById("helpClose").focus();
 }
+const closeHelp = () => document.getElementById("helpPanel").hidden = true;
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-help]");
   if (b) { e.preventDefault(); e.stopPropagation(); openHelp(b.dataset.help); }
 }, true);
-document.getElementById("helpClose").onclick = () => document.getElementById("helpPanel").hidden = true;
-document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("helpPanel").hidden = true; });
+document.getElementById("helpClose").onclick = closeHelp;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeHelp(); });

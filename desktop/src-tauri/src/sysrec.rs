@@ -1,19 +1,22 @@
-//! Meetings · Any app: captures your microphone ("You") and everything your computer plays ("Others": WASAPI
+//! The recorder: captures your microphone ("You") and everything your computer plays ("Others": WASAPI
 //! loopback on Windows, the output's monitor on Linux, a Core Audio tap on macOS 14.2+) as two 16 kHz mono tracks on one clock. That covers Zoom, Meet, Teams, a browser call, etc.
 //!
-//! Two ways to run, like the Discord module:
-//! - **With OBS** (default): Start session -> capture + live transcript run; while OBS records, both sides are
-//!   written to `<obs dir>/Meeting <time>.tracks/`. When OBS stops, the folder is renamed `<video>.tracks/` and
-//!   the OBS video is queued: the engine transcribes each side separately, so your lines carry your name.
-//! - **Audio only**: Start/Stop writes `Meeting <time>.wav` (both sides mixed) next to its `.tracks/` folder.
+//! Opened, it only measures levels. Nothing is written or transcribed until a take begins (or "live transcript
+//! only" is chosen):
+//! - **With the screen** (Bolo's own recorder in capture.rs, or OBS in obs.rs): both sides go to
+//!   `Meeting <time>.tracks/`. When the video is saved, the folder is renamed `<video>.tracks/` and the video is
+//!   queued: the engine transcribes each side separately, so your lines carry your name.
+//! - **Sound only**: writes `Meeting <time>.wav` (both sides mixed) next to its `.tracks/` folder.
+//! - **Names from Discord**, on top of either: the bot's per-person tracks (`people`) replace those two when it
+//!   heard anyone; when it did not, the recording is transcribed as usual.
 use crate::engine::Engine;
-use crate::recorder::{self, LiveCutter};
+use crate::recorder::{self, LiveCutter, Recorder};
 use crate::state::Shared;
 use crate::{modules, settings};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -30,12 +33,16 @@ const HANGOVER: u32 = 15;
 type Buf = Arc<Mutex<Vec<f32>>>;
 
 enum Ctl {
-    /// Start writing a take into `dir` (OBS's recording folder, or the chosen folder). `already_ms`: OBS was
+    /// Start writing a take into `dir` (the video's folder; None = the chosen folder). `already_ms`: OBS was
     /// already recording this long (app connected mid-recording) - that much silence is written first.
-    Begin { dir: PathBuf, already_ms: f64 },
+    Begin { dir: Option<PathBuf>, already_ms: f64 },
     Pause(bool),
-    /// Finish the take. `obs_file`: the video OBS just saved (tracks go next to it); None = save a mixed WAV.
-    End { obs_file: Option<String> },
+    /// Finish the take. `video`: the file just saved (tracks go next to it); None = save a mixed WAV.
+    End { video: Option<String> },
+    /// Live transcript without saving anything.
+    Listen(bool),
+    /// Another microphone was chosen.
+    Reload,
     Quit,
 }
 
@@ -43,28 +50,27 @@ enum Ctl {
 pub struct SysRec {
     ctl: Mutex<Option<(mpsc::Sender<Ctl>, std::thread::JoinHandle<()>)>>,
     writing: Arc<AtomicBool>,
-    elapsed_ms: Arc<AtomicU64>,
+    /// The live transcript is wanted right now (the Discord bot asks this too).
+    pub transcribing: Arc<AtomicBool>,
+    /// One track per person on Discord, when names come from there.
+    pub people: Recorder,
 }
 
 impl SysRec {
-    /// Capture is running (a session, or an audio-only recording).
+    /// The microphone and the computer's sound are open.
     pub fn running(&self) -> bool { self.ctl.lock().unwrap().is_some() }
     /// A take is being written.
     pub fn writing(&self) -> bool { self.writing.load(Ordering::Relaxed) }
-    pub fn elapsed(&self) -> f64 { self.elapsed_ms.load(Ordering::Relaxed) as f64 / 1000.0 }
 
-    /// Open the mic + loopback and start the live transcript. `session`: OBS decides when takes are written.
-    pub fn open(&self, sh: &Shared, session: bool) -> Result<(), String> {
-        if !modules::flag(sh, "recorder", "enabled") {
-            return Err("Turn on the Meetings · Any app module first (Settings → Modules)".into());
-        }
+    /// Open the mic + loopback. `video`: who records the screen (see `RecorderStatus::video`).
+    pub fn open(&self, sh: &Shared, video: &str) -> Result<(), String> {
         let mut ctl = self.ctl.lock().unwrap();
         if ctl.is_some() { return Ok(()); }
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-        let (sh2, w, e) = (sh.clone(), self.writing.clone(), self.elapsed_ms.clone());
+        let (sh2, w, t, p, v) = (sh.clone(), self.writing.clone(), self.transcribing.clone(), self.people.clone(), video.to_string());
         let h = std::thread::Builder::new().name("sysrec".into())
-            .spawn(move || run(sh2, session, rx, ready_tx, w, e)).map_err(|e| e.to_string())?;
+            .spawn(move || run(sh2, v, rx, ready_tx, w, t, p)).map_err(|e| e.to_string())?;
         match ready_rx.recv_timeout(Duration::from_secs(10)) {
             Ok(Ok(())) => { *ctl = Some((tx, h)); Ok(()) }
             Ok(Err(e)) => {
@@ -77,9 +83,11 @@ impl SysRec {
     }
 
     fn send(&self, c: Ctl) { if let Some((tx, _)) = self.ctl.lock().unwrap().as_ref() { let _ = tx.send(c); } }
-    pub fn begin(&self, dir: PathBuf, already_ms: f64) { self.send(Ctl::Begin { dir, already_ms }); }
+    pub fn begin(&self, dir: Option<PathBuf>, already_ms: f64) { self.send(Ctl::Begin { dir, already_ms }); }
     pub fn pause(&self, on: bool) { self.send(Ctl::Pause(on)); }
-    pub fn end(&self, obs_file: Option<String>) { self.send(Ctl::End { obs_file }); }
+    pub fn end(&self, video: Option<String>) { self.send(Ctl::End { video }); }
+    pub fn listen(&self, on: bool) { self.send(Ctl::Listen(on)); }
+    pub fn reload(&self) { self.send(Ctl::Reload); }
 
     /// Stop capturing; a take in progress is saved (as a mixed WAV). `wait`: block until written (app exit).
     pub fn close(&self, wait: bool) {
@@ -120,12 +128,13 @@ pub fn mic_id(sh: &Shared) -> String {
 
 /// Tells the capture thread when headphones or a microphone are plugged in, removed or switched. Asking the
 /// sound system can block for a moment, so this has its own thread. Ends with the receiver.
-fn watch_devices(want: String, mut now: [String; 2], tx: mpsc::Sender<()>, stop: Arc<AtomicBool>) {
+fn watch_devices(want: Arc<Mutex<String>>, mut now: [String; 2], tx: mpsc::Sender<()>, stop: Arc<AtomicBool>) {
     std::thread::spawn(move || {
       let mut host = cpal::default_host();
       while !stop.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(1500));
-        let ids = [pick_mic(&host, &want), host.default_output_device()].map(|d| d.map(|d| device_id(&d)).unwrap_or_default());
+        let w = want.lock().unwrap().clone();
+        let ids = [pick_mic(&host, &w), host.default_output_device()].map(|d| d.map(|d| device_id(&d)).unwrap_or_default());
         // with nothing plugged in there is nothing to switch to: keep waiting
         if ids.iter().any(|i| i.is_empty()) { host = cpal::default_host(); continue; } // or the sound server restarted
         if ids != now { now = ids; if tx.send(()).is_err() { return; } }
@@ -143,7 +152,7 @@ fn loopback_of(host: &cpal::Host, spk: &cpal::Device) -> Result<cpal::Device, St
 
 pub fn default_folder() -> PathBuf { crate::platform::videos_dir().join("Bolo") }
 
-/// The folder audio-only recordings go to (Setup → Recordings folder).
+/// Where recordings go (Settings → Recording).
 pub fn folder(sh: &Shared) -> PathBuf {
     modules::get(sh)["recorder"]["folder"].as_str().filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(default_folder)
 }
@@ -183,18 +192,22 @@ fn new_take(dir: &Path, already_ms: f64) -> Result<Take, String> {
     Ok(t)
 }
 
-fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSender<Result<(), String>>,
-       writing: Arc<AtomicBool>, elapsed_ms: Arc<AtomicU64>) {
-    let cfg = modules::get(&sh)["recorder"].clone();
+/// "You" and the other side, as they are called in the transcript.
+fn names(sh: &Shared, cfg: &Value) -> [String; 2] {
+    let set = |k: &str| cfg[k].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let my_name = || settings::load_config(sh).get("my_name").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    [set("you_name").or_else(my_name).unwrap_or_else(|| "You".into()), set("others_name").unwrap_or_else(|| "Others".into())]
+}
+
+fn run(sh: Shared, video: String, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSender<Result<(), String>>,
+       writing: Arc<AtomicBool>, transcribing: Arc<AtomicBool>, people: Recorder) {
+    let mut cfg = modules::get(&sh)["recorder"].clone();
     let host = cpal::default_host();
-    let want = cfg["mic"].as_str().unwrap_or("").to_string();
-    let Some(mic) = pick_mic(&host, &want) else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in your sound settings.".into())); return };
+    let want = Arc::new(Mutex::new(cfg["mic"].as_str().unwrap_or("").to_string()));
+    let Some(mic) = pick_mic(&host, cfg["mic"].as_str().unwrap_or("")) else { let _ = ready.send(Err("No microphone found. Plug one in or enable it in your sound settings.".into())); return };
     let Some(spk) = host.default_output_device() else { let _ = ready.send(Err("No speaker/headphone output found to record the other people from.".into())); return };
 
-    let my_name = settings::load_config(&sh).get("my_name").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
-    let you = cfg["you_name"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from).or(my_name).unwrap_or_else(|| "You".into());
-    let others = cfg["others_name"].as_str().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Others").to_string();
-
+    let [you, others] = names(&sh, &cfg);
     let (bm, bs): (Buf, Buf) = Default::default();
     let opened = open(&mic, false, bm.clone()).and_then(|m| loopback_of(&host, &spk).and_then(|l| open(&l, true, bs.clone())).map(|s| (m, s)));
     let ((mut ms, mrate), (mut ss, srate)) = match opened { Ok(x) => x, Err(e) => { let _ = ready.send(Err(e)); return; } };
@@ -203,9 +216,8 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let side = |name: String, buf: Buf, rate: u32, min_rms: f32| Side {
         name, buf, rs: Resampler::new(rate, RATE), pending: vec![], pos: 0, floor: min_rms, min_rms, hang: 0, level: 0.0 };
     let mut sides = [side(you, bm, mrate, 300.0), side(others, bs, srate, 120.0)];
-    let names = [sides[0].name.clone(), sides[1].name.clone()];
     let clock = Instant::now();
-    let live = settings::live_model(&sh) != "off";
+    let (mut listening, mut can_live, mut discord) = (false, true, false);
     let http = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().unwrap();
     let mut cutter = LiveCutter::at(RATE, clock);
     let mut take: Option<Take> = None;
@@ -214,41 +226,49 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     let stop_watch = Arc::new(AtomicBool::new(false));
     watch_devices(want.clone(), [device_id(&mic), device_id(&spk)], dev_tx, stop_watch.clone());
     sh.update(|s| {
+        let saved = s.recorder.saved.take();
         s.recorder = Default::default();
-        s.recorder.state = "live".into();
-        s.recorder.session = session;
+        s.recorder.state = "ready".into();
+        s.recorder.video = video.clone(); s.recorder.saved = saved;
         s.recorder.mic = mic_name; s.recorder.speaker = spk_name;
     });
     let _ = ready.send(Ok(()));
-    if !session {
-        match new_take(&folder(&sh), 0.0) {
-            Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now()); remember(&sh, &t, &names, true); take = Some(t); }
-            Err(e) => sh.update(|s| s.recorder.error = Some(e)),
-        }
-    }
 
     let mut n = 0u32;
     loop {
-        let mut quit = false;
+        let (mut quit, mut switched) = (false, false);
         match ctl.recv_timeout(Duration::from_millis(20)) {
             Ok(Ctl::Begin { dir, already_ms }) => {
-                if let Some(t) = take.take() { finish(&sh, t, None, &names, &cfg); }
-                let dir = if dir.is_dir() { dir } else { folder(&sh) };
+                if let Some(t) = take.take() { finish(&sh, t, None, &sides, &cfg, &people); }
+                cfg = modules::get(&sh)["recorder"].clone();
+                let [you, others] = names(&sh, &cfg);
+                (sides[0].name, sides[1].name) = (you, others);
+                can_live = settings::live_model(&sh) != "off";
+                let dir = dir.filter(|d| d.is_dir()).unwrap_or_else(|| folder(&sh));
                 match new_take(&dir, already_ms) {
-                    Ok(t) => { cutter = LiveCutter::at(RATE, Instant::now() - Duration::from_millis(already_ms.max(0.0) as u64)); remember(&sh, &t, &names, false); take = Some(t); }
+                    Ok(t) => {
+                        cutter = LiveCutter::at(RATE, Instant::now() - Duration::from_millis(already_ms.max(0.0) as u64));
+                        remember(&sh, &t, &sides, video == "none");
+                        if cfg["names"] == "discord" { if let Err(e) = people.start(&dir, already_ms) { tracing::warn!("no per-person tracks: {e}"); } }
+                        sh.update(|s| { s.recorder.error = None; s.recorder.saved = None; s.last = Some("Recording".into()); });
+                        take = Some(t);
+                    }
                     Err(e) => sh.update(|s| { s.recorder.error = Some(e.clone()); s.last = Some(e); }),
                 }
             }
-            Ok(Ctl::Pause(p)) => if let Some(t) = take.as_mut() { t.paused = p; },
-            Ok(Ctl::End { obs_file }) => if let Some(t) = take.take() { finish(&sh, t, obs_file, &names, &cfg); },
+            Ok(Ctl::Pause(p)) => if let Some(t) = take.as_mut() { t.paused = p; people.pause(p); },
+            Ok(Ctl::End { video }) => if let Some(t) = take.take() { listening = false; finish(&sh, t, video, &sides, &cfg, &people); },
+            Ok(Ctl::Listen(on)) => { listening = on; can_live = settings::live_model(&sh) != "off"; if take.is_none() { cutter = LiveCutter::at(RATE, Instant::now()); } }
+            Ok(Ctl::Reload) => { *want.lock().unwrap() = modules::get(&sh)["recorder"]["mic"].as_str().unwrap_or("").to_string(); switched = true; }
             Ok(Ctl::Quit) | Err(mpsc::RecvTimeoutError::Disconnected) => quit = true,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
         if quit { break; }
         // switched headphones, unplugged a microphone...: carry on with what is there now. The tracks are written
         // by the clock, so the moment in between becomes silence and everything after it stays in place.
-        if dev_rx.try_iter().last().is_some() {
-            if let (Some(mic), Some(spk)) = (pick_mic(&host, &want), host.default_output_device()) {
+        if dev_rx.try_iter().last().is_some() || switched {
+            let w = want.lock().unwrap().clone();
+            if let (Some(mic), Some(spk)) = (pick_mic(&host, &w), host.default_output_device()) {
                 let started = |(s, r): (cpal::Stream, u32)| s.play().map(|_| (s, r)).map_err(|e| e.to_string());
                 let new = [open(&mic, false, sides[0].buf.clone()).and_then(started),
                            loopback_of(&host, &spk).and_then(|l| open(&l, true, sides[1].buf.clone())).and_then(started)];
@@ -260,6 +280,10 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
                 tauri::Manager::state::<crate::App>(&sh.app).capture.audio_changed();
             }
         }
+        // the live lines come from here, or with everyone's name from the bot once it is in the call
+        let live = can_live && (take.as_ref().is_some_and(|t| !t.paused) || listening);
+        transcribing.store(live, Ordering::Relaxed);
+        if n % 10 == 0 { discord = cfg["names"] == "discord" && sh.status().discord.channel.is_some(); }
         let target = (clock.elapsed().as_secs_f64() * RATE as f64) as u64;
         for (k, s) in sides.iter_mut().enumerate() {
             let raw = std::mem::take(&mut *s.buf.lock().unwrap());
@@ -269,7 +293,7 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
             while s.pending.len() >= FRAME {
                 let fr: Vec<i16> = s.pending.drain(..FRAME).map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
                 s.pos += FRAME as u64;
-                let voice = frame(s, k as u64, &fr, live.then_some((&mut cutter, &http)));
+                let voice = frame(s, k as u64, &fr, (live && !discord).then_some((&mut cutter, &http)));
                 if let Some(t) = take.as_mut().filter(|t| !t.paused) {
                     for &x in &fr { let _ = t.w[k].write_sample(x); }
                     t.written[k] += FRAME as u64;
@@ -279,13 +303,12 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
         }
         writing.store(take.is_some(), Ordering::Relaxed);
         let el = take.as_ref().map(|t| t.written[0].max(t.written[1]) * 1000 / RATE as u64).unwrap_or(0);
-        elapsed_ms.store(el, Ordering::Relaxed);
         n += 1;
         // keep the files' headers current, so a crash leaves playable tracks
         if n % 250 == 0 { if let Some(t) = take.as_mut() { for w in &mut t.w { let _ = w.flush(); } } }
         if n % 10 == 0 {
             let q = |x: f32| (x * 20.0).round() / 20.0;
-            let state = match &take { Some(t) if t.paused => "paused", Some(_) => "recording", None => "live" };
+            let state = match &take { Some(t) if t.paused => "paused", Some(_) => "recording", None if listening => "live", None => "ready" };
             let file = take.as_ref().map(|t| t.base.display().to_string());
             let (ly, lo, ty, to) = (q(sides[0].level), q(sides[1].level), sides[0].hang > 0, sides[1].hang > 0);
             sh.update(|st| {
@@ -297,9 +320,12 @@ fn run(sh: Shared, session: bool, ctl: mpsc::Receiver<Ctl>, ready: mpsc::SyncSen
     }
     stop_watch.store(true, Ordering::Relaxed);
     drop(ms); drop(ss);
-    writing.store(false, Ordering::Relaxed);
-    if let Some(t) = take.take() { finish(&sh, t, None, &names, &cfg); }
-    sh.update(|st| { let last = st.recorder.error.take(); st.recorder = Default::default(); st.recorder.state = "off".into(); st.recorder.error = last; });
+    writing.store(false, Ordering::Relaxed); transcribing.store(false, Ordering::Relaxed);
+    if let Some(t) = take.take() { finish(&sh, t, None, &sides, &cfg, &people); }
+    sh.update(|st| {
+        let (error, saved) = (st.recorder.error.take(), st.recorder.saved.take());
+        st.recorder = Default::default(); st.recorder.state = "off".into(); st.recorder.error = error; st.recorder.saved = saved;
+    });
 }
 
 /// One 20 ms frame: level, voice detection, live transcript. Returns whether it held voice.
@@ -319,8 +345,8 @@ fn frame(s: &mut Side, id: u64, fr: &[i16], live: Option<(&mut LiveCutter, &reqw
 
 /// Which tracks are being written and whose they are, for `recover`.
 fn marker(sh: &Shared) -> PathBuf { sh.file("recording-tracks.json") }
-fn remember(sh: &Shared, t: &Take, names: &[String; 2], audio_only: bool) {
-    let _ = std::fs::write(marker(sh), json!({ "tracks": t.tracks, "names": names, "audio_only": audio_only }).to_string());
+fn remember(sh: &Shared, t: &Take, sides: &[Side; 2], audio_only: bool) {
+    let _ = std::fs::write(marker(sh), json!({ "tracks": t.tracks, "names": [&sides[0].name, &sides[1].name], "audio_only": audio_only }).to_string());
 }
 
 /// Bolo was killed during a recording: finish what `finish` could not. `video`: what Bolo's own screen recorder
@@ -358,9 +384,9 @@ fn restore(tracks: &Path, names: &[String; 2], audio_only: bool, video: Option<&
     Some(media)
 }
 
-/// Close the take. With an OBS video: tracks move next to it and the video is queued. Otherwise both sides are
+/// Close the take. With a video: tracks move next to it and the video is queued. Otherwise both sides are
 /// mixed into `<base>.wav` and that is queued.
-fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2], cfg: &Value) {
+fn finish(sh: &Shared, mut t: Take, video: Option<String>, sides: &[Side; 2], cfg: &Value, people: &Recorder) {
     sh.update(|st| { st.recorder.state = "saving".into(); st.recorder.you_talking = false; st.recorder.others_talking = false; });
     let total = t.written[0].max(t.written[1]);
     let mut users = serde_json::Map::new();
@@ -370,12 +396,12 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
         for _ in t.written[k]..total { let _ = w.write_sample(0i16); }
         let _ = w.finalize();
         if t.spoken[k] < (RATE / 2) as u64 { continue; } // under half a second of voice: nothing said
-        who.push(names[k].clone());
-        users.insert(if k == 0 { "you" } else { "others" }.into(), json!({ "name": names[k], "file": if k == 0 { "you.wav" } else { "others.wav" },
+        who.push(sides[k].name.clone());
+        users.insert(if k == 0 { "you" } else { "others" }.into(), json!({ "name": sides[k].name, "file": if k == 0 { "you.wav" } else { "others.wav" },
             "spoken_s": (t.spoken[k] as f64 / RATE as f64 * 10.0).round() / 10.0, "diarize": k == 1 }));
     }
     let mut problem = None;
-    let media: PathBuf = match obs_file.as_deref().map(PathBuf::from).filter(|p| p.is_file()) {
+    let media: PathBuf = match video.as_deref().map(PathBuf::from).filter(|p| p.is_file()) {
         Some(video) => {
             match move_tracks(&t.tracks, &video) {
                 Ok(dst) => t.tracks = dst,
@@ -392,6 +418,11 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
     let manifest = json!({ "recording": media, "source": "recorder", "sample_rate": RATE,
                            "duration_s": total as f64 / RATE as f64, "users": users });
     let _ = std::fs::write(t.tracks.join("manifest.json"), serde_json::to_string_pretty(&manifest).unwrap());
+    // the bot heard people: their own tracks are exact, also when they talk over each other
+    if let Some(p) = people.stop(media.is_file().then(|| media.display().to_string()).as_deref()) {
+        if p.speakers.is_empty() { let _ = std::fs::remove_dir_all(&p.dir); }
+        else { who = p.speakers; let _ = std::fs::remove_dir_all(&t.tracks); }
+    }
     let _ = std::fs::remove_file(marker(sh));
     let name = media.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let msg = if let Some(p) = problem {
@@ -399,15 +430,21 @@ fn finish(sh: &Shared, mut t: Take, obs_file: Option<String>, names: &[String; 2
     } else if who.is_empty() {
         format!("Saved {name} - no speech heard, not transcribed")
     } else if cfg["auto_transcribe"].as_bool().unwrap_or(true) {
-        let mut body = settings::load_config(sh).get("defaults").cloned().filter(|v| v.is_object()).unwrap_or_else(|| json!({}));
-        body["paths"] = json!([media]);
-        body["source"] = json!("recorder");
+        // model and language are the engine's own settings
+        let d = settings::load_config(sh).get("defaults").cloned().unwrap_or(Value::Null);
+        let body = json!({ "paths": [media], "source": "recorder", "speakers": cfg["names"] != "one",
+                           "formats": d["formats"].as_str().unwrap_or("both") });
         let ok = tauri::async_runtime::block_on(async { reqwest::Client::new().post(Engine::url("/add")).json(&body).send().await.is_ok() });
-        if ok { format!("Saved {name} - transcribing ({})", who.join(", ")) } else { format!("Saved {name} - engine not reachable, add it from Transcribe later") }
+        if ok { format!("Saved {name} - transcribing ({})", who.join(", ")) } else { format!("Saved {name} - the engine is not running, so import it from the Library later") }
     } else {
         format!("Saved {name} ({})", who.join(", "))
     };
-    sh.update(|st| { st.recorder.state = "live".into(); st.recorder.file = None; st.recorder.elapsed = 0.0; st.last = Some(msg); });
+    let saved = media.is_file().then(|| media.display().to_string());
+    sh.update(|st| {
+        st.recorder.state = "ready".into(); st.recorder.file = None; st.recorder.elapsed = 0.0;
+        st.recorder.saved = saved; st.last = Some(msg);
+    });
+    crate::after_recording(sh);
 }
 
 /// Rename the tracks folder to `<video>.tracks`, replacing one left from an older take. Bolo's own recorder names

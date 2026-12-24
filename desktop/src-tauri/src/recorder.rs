@@ -1,4 +1,4 @@
-//! Per-speaker recording. While OBS records, every Discord user gets their own 48 kHz mono WAV on the
+//! Per-speaker recording, for names from Discord. While a recording runs, every Discord user gets their own 48 kHz mono WAV on the
 //! recording's timeline (silence where they don't talk), so tracks line up with the OBS video.
 //! Finished utterances are also sent to the engine for the live transcript.
 use crate::engine::Engine;
@@ -72,7 +72,6 @@ pub struct Stopped {
 impl Recorder {
     pub fn active(&self) -> bool { self.s.lock().unwrap().is_some() }
     pub fn tracks(&self) -> usize { self.s.lock().unwrap().as_ref().map(|s| s.tracks.len()).unwrap_or(0) }
-    pub fn elapsed(&self) -> f64 { self.s.lock().unwrap().as_ref().map(|s| s.elapsed_ms() / 1000.0).unwrap_or(0.0) }
 
     /// `already_ms`: how long OBS has been recording already (app started mid-recording).
     pub fn start(&self, base: &Path, already_ms: f64) -> anyhow::Result<PathBuf> {
@@ -161,7 +160,7 @@ impl Default for LiveCutter {
 }
 
 impl LiveCutter {
-    /// For other sample rates (16 kHz for Meetings · Any app); offsets count from `start`.
+    /// For other sample rates (16 kHz for the microphone and computer sound); offsets count from `start`.
     pub fn at(rate: u32, start: Instant) -> Self { Self { start: Some(start), max: rate as usize * 15, users: HashMap::new() } }
 
     pub fn reset(&mut self) { self.start = None; self.users.clear(); }

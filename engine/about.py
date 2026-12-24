@@ -1,5 +1,5 @@
 """About page: engine settings endpoints and the 'what works' checklist."""
-import os, sys, shutil, platform, importlib.metadata as md
+import os, re, sys, shutil, platform, importlib.metadata as md
 from . import config, osutil
 from .server import route, HttpError
 
@@ -14,6 +14,27 @@ def _ver(pkg):
 def check(id, title, ok, detail, fix=None, level=None, help=None):
     return {"id": id, "title": title, "status": level or ("ok" if ok else "error"), "detail": detail,
             "fix": None if ok else fix, "help": help}
+
+
+def missing_parts():
+    """What requirements.txt asks for and this Python lacks (or has in a version that doesn't fit)."""
+    try: from packaging.requirements import Requirement
+    except ImportError: Requirement = None
+    out = []
+    for line in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "requirements.txt"), encoding="utf-8"):
+        line = line.split("#")[0].strip()
+        if not line or line.startswith("-"): continue
+        if not Requirement:   # a bare Python: nothing is installed yet
+            name = re.split(r"[<>=!~;\[ ]", line)[0]
+            if not _ver(name) and name not in out: out.append(name)
+            continue
+        r = Requirement(line)
+        if r.marker and not r.marker.evaluate(): continue
+        v = _ver(r.name)
+        # CPU-only computers may leave the NVIDIA libraries out
+        if not v and r.name.startswith("nvidia-") and _ver("faster-whisper"): continue
+        if not v or not r.specifier.contains(v, prereleases=True): out.append(r.name)
+    return out
 
 
 def checks():
@@ -41,11 +62,11 @@ def checks():
     pa = _ver("pyannote.audio"); tok = bool(config.secret("hf_token.txt"))
     out.append(check("speakers", "Identify speakers (pyannote)", bool(pa and tok),
                      f"pyannote {pa}" + (" · Hugging Face token set" if tok else " · no Hugging Face token") if pa else "pyannote.audio not installed",
-                     "Add a Hugging Face token in Settings → Keys and accept the model's terms" if pa else "pip install pyannote.audio",
+                     "Add a Hugging Face token in Settings → Transcription and accept the model's terms" if pa else "pip install pyannote.audio",
                      level=None if pa and tok else "warn", help="speakers"))
     yt = _ver("yt-dlp")
-    out.append(check("yt", "URL import (yt-dlp)", bool(yt), f"yt-dlp {yt}" if yt else "not installed", "pip install yt-dlp",
-                     level=None if yt else "warn", help="urlimport"))
+    out.append(check("yt", "Links (yt-dlp)", bool(yt), f"yt-dlp {yt}" if yt else "not installed", "pip install yt-dlp",
+                     level=None if yt else "warn", help="import"))
     from .models import installed
     inst = installed()
     eng = config.engine_settings()
@@ -57,16 +78,18 @@ def checks():
     for p in ai.configured():
         out.append(check(f"ai-{p['id']}", f"AI · {p['label']}", True, f"key set · default model {p.get('model') or '—'}", help="ai"))
     if not ai.configured():
-        out.append(check("ai", "AI providers", False, "No AI provider set up", "AI page → add a key for Anthropic, OpenAI, Gemini, …", level="warn", help="ai"))
+        out.append(check("ai", "AI providers", False, "No AI provider set up", "Settings → AI: add a key for Anthropic, OpenAI, Gemini, …", level="warn", help="ai"))
     lib = len(config.load_cfg().get("history", []))
     out.append(check("library", "Library", True, f"{lib} transcript(s)"))
-    m = config.modules()
-    out.append(check("modules", "Modules on", True, ", ".join(k for k, v in m.items() if v.get("enabled")) or "core only"))
     return {"version": VERSION, "checks": out}
 
 
 @route("GET", "/health")
 def _health(req): return {"ok": True, "pid": os.getpid(), "version": VERSION}
+
+
+@route("GET", "/about/parts")
+def _parts(req): return {"missing": missing_parts()}
 
 
 @route("GET", "/about/checks")
@@ -93,7 +116,7 @@ def _set(req):
     if any(before[k] != after[k] for k in ("device", "compute_type", "models_dir")):
         from .transcribe import unload_models
         unload_models()
-    return {"values": after}
+    return {"values": after, "defaults": config.ENGINE_DEFAULTS}
 
 
 @route("POST", "/engine/reset")

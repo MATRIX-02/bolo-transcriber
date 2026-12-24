@@ -9,14 +9,12 @@ pub struct EngineStatus {
     pub state: String, // starting | running | error
     pub port: u16,
     pub error: Option<String>,
+    pub missing: Vec<String>, // Python packages it lacks, looked up when it does not start: these can be installed
 }
 
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct ObsStatus {
-    pub state: String, // off | connecting | connected | offline | error | builtin (Bolo records, not OBS)
-    pub recording: bool,
-    pub paused: bool,
-    pub elapsed: f64,
+    pub state: String, // off | connecting | connected | offline | error. Only used when OBS records the screen
     pub error: Option<String>,
 }
 
@@ -33,7 +31,6 @@ pub struct DiscordStatus {
     pub guild: Option<String>,
     pub channel: Option<String>,
     pub joining: Option<String>,
-    pub paused: bool, // user clicked Disconnect
     pub people: Vec<Person>,
     pub speaking: Vec<String>,
     pub tracks: usize,
@@ -41,12 +38,13 @@ pub struct DiscordStatus {
     pub detail: Option<String>,
 }
 
-/// Meetings · Any app (mic + computer sound).
+/// The recording: your microphone, the computer's sound and, with `video`, the screen.
 #[derive(Clone, Serialize, Default, PartialEq)]
 pub struct RecorderStatus {
-    pub state: String, // off | live (capturing, nothing written) | recording | paused | saving
-    /// Started as a session: OBS recording decides when files are written.
-    pub session: bool,
+    /// off | ready (levels only: nothing is kept) | live (live transcript, nothing is saved) | recording | paused | saving
+    pub state: String,
+    /// Who records the screen: bolo | obs | none (sound only).
+    pub video: String,
     pub elapsed: f64,
     pub mic: String,
     pub speaker: String,
@@ -55,6 +53,8 @@ pub struct RecorderStatus {
     pub you_talking: bool,
     pub others_talking: bool,
     pub file: Option<String>,
+    /// The last recording that was saved, until the next one starts.
+    pub saved: Option<String>,
     pub error: Option<String>,
 }
 
@@ -67,12 +67,12 @@ pub struct Status {
     /// Bolo's own screen recorder.
     pub capture: crate::capture::CaptureStatus,
     pub last: Option<String>,
-    /// A recording that a crash cut off, put back together at start: offered on the Transcribe page.
+    /// A recording that a crash cut off, put back together at start: offered on the Record page.
     pub recovered: Option<String>,
-    /// Discord + OBS meeting session running (Start session). Nothing connects outside a session.
-    pub session: bool,
-    /// Discord meetings module switched on in Settings -> Modules.
-    pub discord_module: bool,
+    /// The Discord bot is wanted: it only connects when asked to, or for a recording with names from Discord.
+    pub discord_on: bool,
+    /// Names from Discord are chosen on the Record page (shows its entry in the tray).
+    pub discord_names: bool,
 }
 
 #[derive(Clone)]

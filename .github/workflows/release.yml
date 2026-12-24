@@ -51,7 +51,7 @@ jobs:
           - **Arch, CachyOS, Manjaro:** \`sudo pacman -U bolo-transcriber-${v}-1-x86_64.pkg.tar.zst\`
           - **Any other Linux:** \`Bolo_${v}_amd64.AppImage\` runs without installing (make it executable first).
 
-          Both need Python 3.10-3.12; then click *Install engine requirements* on the app's About page. Already installed? Update from **About** in the app.
+          All need Python 3.10-3.12; then press **Install** at the top of the app. Already installed? Update from **Settings → About** in the app (2.3.0: **About**).
           END
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Bolo $GITHUB_REF_NAME" --notes-file notes.md

@@ -36,12 +36,7 @@ ENGINE_DEFAULTS = {
 }
 
 MODULE_DEFAULTS = {
-    "discord": {"enabled": False, "autostart": False},
-    "recorder": {"enabled": False},
     "watch": {"enabled": False, "active": True},
-    "ask": {"enabled": False},
-    "study": {"enabled": False},
-    "urlimport": {"enabled": True},
 }
 
 
@@ -94,9 +89,7 @@ def migrate():
     """v1 -> v2: module switches, engine block, drop the Gemini summary settings."""
     def go(c):
         if "modules" not in c:
-            a = c.get("agent") or {}
             c["modules"] = copy.deepcopy(MODULE_DEFAULTS)
-            c["modules"]["discord"]["enabled"] = bool(a.get("enabled") and a.get("owner_id"))
             c["modules"]["watch"]["enabled"] = bool(c.get("watch"))
         c.setdefault("watch", [])
         for w in c["watch"]: (w.get("settings") or {}).pop("summarize", None)

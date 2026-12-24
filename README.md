@@ -1,8 +1,8 @@
 # Bolo
 
 *Formerly Transcriber.* 
-A free, open-source desktop app for local Whisper transcription, for Windows, Linux and macOS. Every page in the app has a **?** button with step-by-step help.
-**About** shows what works on this computer.
+Record any call, lesson or video on your computer and get an accurate transcript that shows who said what. Free, open source, for Windows, Linux and macOS.
+Everything is transcribed on your own computer with Whisper. It works with every app that makes sound: Zoom, Meet, Teams, Discord, a browser, a video player.
 
 ## Install
 
@@ -10,7 +10,7 @@ A free, open-source desktop app for local Whisper transcription, for Windows, Li
 
 1. Install **Python 3.12** from python.org (tick "Add python.exe to PATH").
 2. Download `Bolo_x.y.z_x64-setup.exe` from the [latest release](../../releases/latest) and run it. No admin rights are needed; it installs to `%LOCALAPPDATA%\Bolo`.
-3. Open Bolo, go to **About**, and click **Install engine requirements**. That installs Whisper, speaker ID and the GPU libraries from `requirements.txt` (a few GB, one time only).
+3. Open Bolo and click **Install** in the bar at the top. That installs Whisper, speaker ID and the GPU libraries from `requirements.txt` (a few GB, one time only).
 4. NVIDIA GPU: install a recent driver. Without one, everything runs on the CPU (slower).
 
 ### Linux
@@ -21,45 +21,43 @@ A free, open-source desktop app for local Whisper transcription, for Windows, Li
    - **Arch, CachyOS, Manjaro:** `sudo pacman -U bolo-transcriber-x.y.z-1-x86_64.pkg.tar.zst`
    - **Any other** (from Ubuntu 22.04's age on), or without installing: make `Bolo_x.y.z_amd64.AppImage` executable and run it. Install **ffmpeg** yourself.
 2. The engine needs **Python 3.10-3.12**. If your system's `python3` is newer, install one of these next to it (on Arch: `python312` from the AUR).
-3. Open **About** and click **Install engine requirements**. The packages go into Bolo's own environment (`~/.local/share/Transcriber/venv`), not the system Python.
+3. Open Bolo and click **Install** in the bar at the top. The packages go into Bolo's own environment (`~/.local/share/Transcriber/venv`), not the system Python.
 4. NVIDIA GPU: the proprietary driver is enough; the CUDA libraries come with step 3.
 
-*Meetings · Any app* needs PipeWire (with `pipewire-pulse`) or PulseAudio, which nearly every desktop has. On GNOME the tray icon needs the AppIndicator extension; without it, open Bolo again to bring a hidden window back.
+Recording the computer's sound needs PipeWire (with `pipewire-pulse`) or PulseAudio, which nearly every desktop has. On GNOME the tray icon needs the AppIndicator extension; without it, open Bolo again to bring a hidden window back.
 
-**Updates:** the Windows installer, all Linux packages and the AppImage update from **About** in the app. Versions up to 2.2.0 have no updater: install the next one by hand once.
+**Updates:** the Windows installer, all Linux packages and the AppImage update from **Settings → About** in the app. Versions up to 2.2.0 have no updater: install the next one by hand once.
 
 ### macOS (14.2 or later, Apple silicon)
 
 1. Install **Python 3.12** from python.org or `brew install python@3.12`, and `brew install ffmpeg`.
 2. There is no download for the Mac yet: build the `.dmg` on a Mac ([For developers](#for-developers)), open it and drag Bolo to Applications. Bolo is not notarized by Apple: the first time, macOS blocks it; allow it in **System Settings → Privacy & Security → Open Anyway**.
-3. Open **About** and click **Install engine requirements**.
+3. Open Bolo and click **Install** in the bar at the top.
 
-Transcription runs on the CPU on a Mac. macOS asks for microphone and system audio access when you start a *Meetings · Any app* session.
+Transcription runs on the CPU on a Mac. macOS asks for microphone and system audio access the first time you record.
 
 ## What's in it
 
-| Page | What it does |
-|---|---|
-| **Transcribe** (main) | Drop or browse video/audio files, or paste a link (YouTube and 1000+ sites). Outputs `.txt`, `.srt` and `.transcript.json` next to the file. |
-| **Library** | Every transcript, plus a search over the words said in all of them. The viewer has editable lines, speaker renaming, click-to-seek, **Ask AI**, saved notes, and export to Markdown, Word or PDF. |
-| **AI** | Any provider: Anthropic, OpenAI, Gemini, OpenRouter, or any OpenAI-compatible server (Ollama, LM Studio, Groq…). Keys stay in `ai_keys.json`. **Saved actions** are your own one-click prompts. Nothing is built in. |
-| **Settings** | General settings and keys, **Modules** (turn features on or off), **Transcription** (basics plus Advanced: every Whisper, voice-detection and speaker parameter), and **Models** (download, delete, set default, any Hugging Face CTranslate2 repo or local folder). |
+**Record** is the first page. It shows the screen or window that will be recorded, a meter for your microphone and one for the computer's sound, and one Record button. While you record, a draft transcript appears next to it. When you stop, the accurate one is written and saved in the Library.
 
-Optional modules (Settings → Modules). When a module is off, its page is hidden and nothing runs in the background:
+- **On Linux, Bolo records the screen itself.** The recorder is built on OBS's own engine: MP4 that survives a crash, NVIDIA / AMD / Intel or processor encoding, a whole screen or one window, a webcam in the corner, and pause. A test picks the settings that suit your computer.
+- **On Windows and macOS** it records the sound for now, or the screen through OBS.
+- **Who said what:** you are always a track of your own. The other people are told apart by voice, or kept as one speaker. For Discord calls a bot of your own can add everyone's real name.
+- OBS can record the screen instead of Bolo: **Settings → Recording → Use OBS for the screen instead**.
 
-- **Meetings · Discord**: Start session connects OBS and the bot. The bot records each person on their own track, so names are exact even over crosstalk. **Nothing connects until you start a session**, unless "start a session when the app opens" is ticked.
-- **Watch folders**: transcribes new files automatically. A master on/off switch, plus pause per folder.
-- **Ask library**: ask questions across every transcript. Answers cite `[source @ time]` and open the recording at that moment.
-- **Study**: flashcards (Anki CSV), quizzes, and translated subtitles.
-- **Meetings · Any app**: records any call, with your microphone and the computer's sound as two tracks (You / Others).
+**Library** has every transcript, and a search over the words said in all of them.
 
-**Screen recording** in both Meetings modules is done by OBS, or on Linux by Bolo itself (beta; choose it on the Meetings page). Bolo's recorder is built on OBS's own engine: MP4 that survives a crash, NVIDIA / AMD / Intel or processor encoding, a whole screen or one window, a webcam in the corner, pause, and **Choose for me**, which tests this computer and picks the settings.
+- **Import** transcribes files you already have, or a link (YouTube and 1000+ sites).
+- **Ask AI** answers questions across all recordings, with links to the exact moments.
+- Open a transcript to correct lines, name speakers, jump in the video, ask the AI, save notes, make flashcards (Anki), quizzes or translated subtitles, and export to Markdown, Word or PDF.
+
+**Settings** saves as you change it. It covers recording, transcription (with every Whisper, voice-detection and speaker parameter under Advanced), models, AI providers (Anthropic, OpenAI, Gemini, OpenRouter, or any OpenAI-compatible server such as Ollama), Discord names, and folders whose new files are transcribed by themselves. The step-by-step guides are under **About**.
 
 ## Files
 
 ```
 D:\Recordings\2026-12-11 19-00-02.mkv               <- your recording (never changed)
-D:\Recordings\2026-12-11 19-00-02.discord\          <- one WAV per Discord speaker + manifest.json (meetings)
+D:\Recordings\2026-12-11 19-00-02.tracks\           <- one WAV per side, or per person with Discord names
 D:\Recordings\2026-12-11 19-00-02.txt / .srt        <- "Rahul: ...", "Mayank: ..."
 D:\Recordings\2026-12-11 19-00-02.transcript.json   <- used by the viewer, search and AI
 D:\Recordings\2026-12-11 19-00-02 - Study notes.md  <- AI answers you saved
@@ -77,12 +75,12 @@ Uninstalling leaves this folder in place.
 
 - Engine: the `engine/` package (one module per feature, routes registered in `engine/server.py`). `app.py` only
   launches it. Port 8765. Requests from other web origins are refused.
-- Desktop: `desktop/src-tauri` (Rust/Tauri: window, tray, OBS, Discord voice) and `desktop/ui` (one JS file per page;
-  help topics are in `help.js`).
+- Desktop: `desktop/src-tauri` (Rust/Tauri: window, tray, recording, OBS, Discord voice) and `desktop/ui` (one JS file per page;
+  guides are in `help.js`, the select lists and dialogs in `controls.js`).
 - Dev run: `cd desktop\src-tauri && cargo build`, then `target\debug\transcriber.exe`. In development the checkout folder is both the code and the data folder. CMake from the VS Build Tools must be on PATH (for libopus).
 - What differs per system is in `desktop/src-tauri/src/platform.rs`, `engine/osutil.py` and `desktop/src-tauri/tauri.<system>.conf.json`.
 - Installers: `cd desktop && npm ci && npx tauri build` builds the ones for the system you are on, in `desktop/src-tauri/target/release/bundle/`: NSIS on Windows; AppImage, deb and rpm on Linux (`desktop/scripts/arch-package.sh <the .deb>` then makes the Arch package); app and dmg on macOS (only buildable on a Mac).
-- Bolo's screen recorder (Linux): `recorder/bolo-recorder.c`, a small program on libobs that Bolo runs and talks to in JSON lines. `recorder/build.sh` builds it in Docker (about 5 minutes the first time); development builds use `recorder/dist` directly. To put it in the packages, add `--config src-tauri/tauri.recorder.conf.json` to the build command. Without it, the packages work but only offer OBS.
+- Bolo's screen recorder (Linux): `recorder/bolo-recorder.c`, a small program on libobs that Bolo runs and talks to in JSON lines. `recorder/build.sh` builds it in Docker (about 5 minutes the first time); development builds use `recorder/dist` directly. To put it in the packages, add `--config src-tauri/tauri.recorder.conf.json` to the build command. Without it, the packages record sound, or the screen through OBS.
 - Linux build libraries: see `.github/actions/desktop-setup/action.yml`. Build release AppImages on the oldest distribution you want to support, as CI does (Ubuntu 22.04): they don't run on systems older than the one they were built on.
 
 ## Releasing
@@ -98,4 +96,4 @@ Updates are signed. The workflow needs the private key as the repository secret 
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Bolo's screen recorder contains [OBS Studio](https://obsproject.com)'s libobs (GPL-2.0-or-later), FFmpeg and x264.
+[GPL-3.0-or-later](LICENSE). Bolo's screen recorder contains [OBS Studio](https://obsproject.com)'s libobs (GPL-2.0-or-later), FFmpeg and x264. The fonts Courier Prime and IBM Plex are under the [SIL Open Font License 1.1](desktop/ui/fonts/OFL.txt).

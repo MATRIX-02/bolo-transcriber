@@ -1,9 +1,9 @@
 //! Bolo's own screen recorder: runs `bolo-recorder` (recorder/bolo-recorder.c, OBS's engine without OBS) and
-//! talks to it in JSON lines. What OBS's websocket events do in obs.rs, its events do here: "started" and
-//! "stopped" drive the same meeting recorder (Discord tracks, or mic + computer sound).
+//! talks to it in JSON lines. Its events "started" and "stopped" drive the sound recorder (sysrec.rs), like OBS's
+//! do in obs.rs.
 //!
 //! Settings are modules.capture in config.json; the page edits them, `open_config` passes them on.
-use crate::obs::{self, Sink};
+use crate::sysrec::SysRec;
 use crate::state::Shared;
 use crate::modules;
 use serde::Serialize;
@@ -35,7 +35,8 @@ struct Inner {
     child: Option<Child>,
     stdin: Option<ChildStdin>,
     hello: Option<Value>,
-    sink: Option<Sink>,
+    /// What a recording drives; None while the program only serves the settings page.
+    rec: Option<Arc<SysRec>>,
     /// "record" was pressed before the picture was there: start as soon as it is.
     record_when_ready: bool,
     /// "quit" was sent; the program is finishing.
@@ -81,8 +82,19 @@ fn program(sh: &Shared) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// Who records the screen: Bolo itself, or OBS.
-pub fn chosen(sh: &Shared) -> bool { modules::get(sh)["capture"]["with"] == "bolo" && available(sh) }
+/// Who records the screen: "bolo" itself, "obs" when chosen in Settings, or "none" for sound only. A package without
+/// the recorder (Windows, for now) can record sound, or the screen through OBS.
+pub fn video(sh: &Shared) -> &'static str {
+    let c = modules::get(sh)["capture"].clone();
+    if c["source"] == "none" { "none" } else if c["via"] == "obs" { "obs" } else if available(sh) { "bolo" } else { "none" }
+}
+
+/// On Wayland the desktop asks what to share, unless it gave a token for the last choice. Elsewhere nobody asks.
+fn would_ask(sh: &Shared) -> bool {
+    let c = modules::get(sh)["capture"].clone();
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && c[if c["source"] == "window" { "token_window" } else { "token_screen" }].as_str().unwrap_or("").is_empty()
+}
 
 fn open_config(sh: &Shared) -> Value {
     let m = modules::get(sh);
@@ -122,23 +134,24 @@ fn marker(sh: &Shared) -> PathBuf { sh.file("recording.json") }
 
 impl Capture {
     pub fn running(&self) -> bool { self.inner.lock().unwrap().child.is_some() }
-    pub fn recording(&self, sh: &Shared) -> bool { self.running() && matches!(sh.status().capture.state.as_str(), "recording" | "paused" | "saving") }
+    /// "Record" was pressed and the picture is still on its way.
+    pub fn pending(&self) -> bool { self.inner.lock().unwrap().record_when_ready }
     pub fn hello(&self) -> Option<Value> { self.inner.lock().unwrap().hello.clone() }
 
-    fn send(&self, v: Value) -> Result<(), String> {
+    pub fn send(&self, v: Value) -> Result<(), String> {
         let mut i = self.inner.lock().unwrap();
         let w = i.stdin.as_mut().ok_or("The recorder is not running")?;
         writeln!(w, "{v}").and_then(|_| w.flush()).map_err(|_| "The recorder stopped responding".into())
     }
 
-    /// Start the recorder program if it isn't running. `sink`: what a recording drives; None just for settings.
-    pub fn start(&self, sh: &Shared, sink: Option<Sink>) -> Result<(), String> {
+    /// Start the recorder program if it isn't running. `rec`: what a recording drives; None just for settings.
+    pub fn start(&self, sh: &Shared, rec: Option<Arc<SysRec>>) -> Result<(), String> {
         for _ in 0..100 { // one that is just ending can't be used any more
             if !self.inner.lock().unwrap().quitting { break; }
             std::thread::sleep(Duration::from_millis(50));
         }
         let mut i = self.inner.lock().unwrap();
-        if sink.is_some() { i.sink = sink; }
+        if rec.is_some() { i.rec = rec; }
         if i.child.is_some() { return Ok(()); }
         let exe = program(sh)?;
         let _ = std::fs::create_dir_all(sh.file("logs"));
@@ -172,7 +185,7 @@ impl Capture {
 
     /// The program ended. Asked to: fine. While recording: keep what is there and say so.
     fn gone(&self, sh: &Shared) {
-        let (child, sink) = { let mut i = self.inner.lock().unwrap(); i.stdin = None; i.hello = None; i.quitting = false; (i.child.take(), i.sink.take()) };
+        let (child, rec) = { let mut i = self.inner.lock().unwrap(); i.stdin = None; i.hello = None; i.quitting = false; (i.child.take(), i.rec.take()) };
         if let Some(mut c) = child { let _ = c.wait(); }
         let was = sh.status().capture.state;
         sh.update(|s| s.capture = CaptureStatus { state: "off".into(), ..Default::default() });
@@ -180,10 +193,7 @@ impl Capture {
             let file = std::fs::read_to_string(marker(sh)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|v| text(&v, "path"));
             let _ = std::fs::remove_file(marker(sh));
             let msg = "The screen recorder crashed. The video up to that moment and the sound are kept";
-            if let Some(sink) = sink {
-                let sh2 = sh.clone();
-                tauri::async_runtime::block_on(async move { obs::stop(&sh2, &sink, file.filter(|f| Path::new(f).is_file())).await });
-            }
+            if let Some(rec) = rec { rec.end(file.filter(|f| Path::new(f).is_file())); }
             sh.update(|s| { s.capture.error = Some(format!("{msg} (details: logs/recorder.log)")); s.last = Some(msg.into()); });
         }
     }
@@ -204,8 +214,7 @@ impl Capture {
             "started" => {
                 let path = PathBuf::from(text(&ev, "path"));
                 let _ = std::fs::write(marker(sh), json!({ "path": path }).to_string());
-                let sink = self.inner.lock().unwrap().sink.clone();
-                if let Some(sink) = &sink { obs::start(sh, sink, path.parent().map(Path::to_path_buf), 0.0); }
+                if let Some(rec) = &self.inner.lock().unwrap().rec { rec.begin(path.parent().map(Path::to_path_buf), 0.0); }
                 let fell_back = ev["fallback"].as_str().map(|f| format!("Recording with {} instead of your chosen encoder ({f})", text(&ev, "encoder_label")));
                 sh.update(|s| {
                     s.capture.state = "recording".into();
@@ -216,20 +225,19 @@ impl Capture {
             }
             e @ ("paused" | "resumed") => {
                 let on = e == "paused";
-                if let Some(sink) = &self.inner.lock().unwrap().sink { sink.pause(on); }
-                sh.update(|s| { s.obs.paused = on; s.capture.state = if on { "paused" } else { "recording" }.into(); });
+                if let Some(rec) = &self.inner.lock().unwrap().rec { rec.pause(on); }
+                sh.update(|s| { s.capture.state = if on { "paused" } else { "recording" }.into(); });
             }
             "stats" => {
                 let (free, frames) = (ev["disk_free"].as_u64().unwrap_or(u64::MAX), ev["frames"].as_f64().unwrap_or(0.0));
                 let bad = (ev["lagged"].as_f64().unwrap_or(0.0) + ev["skipped"].as_f64().unwrap_or(0.0)) / frames.max(1.0);
                 sh.update(|s| {
-                    s.obs.elapsed = ev["elapsed"].as_f64().unwrap_or(0.0).floor();
                     let c = &mut s.capture;
                     c.mb = ev["bytes"].as_u64().unwrap_or(0) / 1_000_000;
                     c.free_gb = Some(free / 1_000_000_000);
                     c.dropped = (bad * 1000.0).round() / 1000.0;
                     if free < 3_000_000_000 { c.warning = Some("Less than 3 GB is free: the recording will stop and be saved before the disk is full".into()); }
-                    else if frames > 300.0 && bad > 0.05 { c.warning = Some("This computer can't keep up: frames are being lost. Choose Recommended settings after this recording".into()); }
+                    else if frames > 300.0 && bad > 0.05 { c.warning = Some("This computer can't keep up: frames are being lost. Use the recommended settings in Settings → Recording".into()); }
                 });
             }
             "stopped" => {
@@ -237,11 +245,7 @@ impl Capture {
                 let path = text(&ev, "path");
                 let error = ev["error"].as_str().map(|e| match ev["detail"].as_str() { Some(d) => format!("{e} ({d})"), None => e.to_string() })
                     .or_else(|| (ev["reason"] == "disk").then(|| "The disk was almost full, so the recording was stopped and saved".to_string()));
-                let sink = self.inner.lock().unwrap().sink.clone();
-                sh.update(|s| { s.capture.state = "saving".into(); });
-                if let Some(sink) = &sink {
-                    tauri::async_runtime::block_on(obs::stop(sh, sink, Some(path).filter(|p| Path::new(p).is_file())));
-                }
+                if let Some(rec) = &self.inner.lock().unwrap().rec { rec.end(Some(path).filter(|p| Path::new(p).is_file())); }
                 sh.update(|s| { s.capture.state = "ready".into(); s.capture.warning = None; s.capture.error = error; });
             }
             "error" => {
@@ -273,6 +277,7 @@ impl Capture {
             "cancelled" => {
                 self.inner.lock().unwrap().record_when_ready = false;
                 sh.update(|s| { s.capture.state = "idle".into(); if s.capture.error.is_none() { s.capture.error = Some("Nothing was chosen to record".into()); } });
+                crate::after_recording(sh); // started from the tray: let go of the microphone again
             }
             "lost" => sh.update(|s| {
                 if matches!(s.capture.state.as_str(), "recording" | "paused") {
@@ -283,11 +288,12 @@ impl Capture {
         }
     }
 
-    /// A Meetings session with Bolo as the recorder: start it and choose the source.
-    pub fn session(&self, sh: &Shared, sink: Sink) -> Result<(), String> {
-        sh.update(|s| { s.obs = Default::default(); s.obs.state = "builtin".into(); });
-        self.start(sh, Some(sink))?;
-        self.open(sh, false)
+    /// The Record page is open: start the program and show the picture. `ask`: the desktop may ask what to share;
+    /// otherwise nothing happens until the user chooses.
+    pub fn session(&self, sh: &Shared, rec: Arc<SysRec>, ask: bool) -> Result<(), String> {
+        self.start(sh, Some(rec))?;
+        if matches!(sh.status().capture.state.as_str(), "waiting" | "ready" | "recording" | "paused" | "saving") { return Ok(()); }
+        if ask || !would_ask(sh) { self.open(sh, false) } else { Ok(()) }
     }
 
     /// The default microphone or speakers changed: the sound inside the video follows, like the tracks do.
@@ -303,9 +309,11 @@ impl Capture {
     }
 
     pub fn record(&self, sh: &Shared) -> Result<(), String> {
-        if sh.status().capture.state != "ready" {
+        let state = sh.status().capture.state;
+        if matches!(state.as_str(), "recording" | "paused" | "saving") { return Ok(()); }
+        if state != "ready" {
             self.inner.lock().unwrap().record_when_ready = true;
-            return if sh.status().capture.state == "waiting" { Ok(()) } else { self.open(sh, false) };
+            return if state == "waiting" { Ok(()) } else { self.open(sh, false) };
         }
         self.send(json!({ "cmd": "record", "path": target(sh)? }))
     }
@@ -334,7 +342,7 @@ fn has_library(name: &std::ffi::CStr) -> bool {
 
 /// A recording that was cut off because Bolo crashed, was killed or the power went. The video plays as it is (the
 /// MP4 is written in complete pieces, and the recorder finishes it when Bolo is gone); the sound tracks are put
-/// back next to it, and the Transcribe page offers the result.
+/// back next to it, and the Record page offers the result.
 pub fn recover(sh: &Shared) {
     let video = std::fs::read_to_string(marker(sh)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .map(|v| PathBuf::from(text(&v, "path"))).filter(|p| p.is_file());
@@ -358,46 +366,26 @@ fn gb_per_hour(height: u64, fps: u64, quality: &str) -> f64 {
 
 #[tauri::command]
 pub fn capture_info(app: tauri::State<crate::App>) -> Value {
-    json!({ "available": available(&app.sh), "hello": app.capture.hello(), "folder": crate::sysrec::folder(&app.sh) })
+    json!({ "available": available(&app.sh), "video": video(&app.sh), "asks": would_ask(&app.sh), "hello": app.capture.hello(), "folder": crate::sysrec::folder(&app.sh) })
 }
 
 /// Start the recorder for its settings page (devices, encoders, recommended settings).
 #[tauri::command]
 pub fn capture_prepare(app: tauri::State<crate::App>) -> Result<(), String> { app.capture.start(&app.sh, None) }
 
-/// The settings page is left: end the program unless a session uses it.
+/// The settings page is left: end the program unless the Record page or a recording uses it.
 #[tauri::command]
 pub fn capture_release(app: tauri::State<crate::App>) {
-    if app.capture.inner.lock().unwrap().sink.is_none() { app.capture.close(&app.sh, false); }
+    if app.capture.inner.lock().unwrap().rec.is_none() { app.capture.close(&app.sh, false); }
 }
 
 #[tauri::command]
 pub fn capture_open(app: tauri::State<crate::App>, again: bool) -> Result<(), String> { app.capture.open(&app.sh, again) }
 
+/// Pictures of what is (or would be) recorded, as the event "capture_preview".
 #[tauri::command]
-pub fn capture_record(app: tauri::State<crate::App>) -> Result<(), String> { app.capture.record(&app.sh) }
-
-/// pause | resume | stop
-#[tauri::command]
-pub fn capture_control(app: tauri::State<crate::App>, action: String) -> Result<(), String> {
-    if !matches!(action.as_str(), "pause" | "resume" | "stop") { return Err("unknown action".into()); }
-    app.capture.send(json!({ "cmd": action }))
-}
-
-#[tauri::command]
-pub fn capture_preview(app: tauri::State<crate::App>, on: bool) { let _ = app.capture.send(json!({ "cmd": "preview", "on": on })); }
-
-/// The tray's Start/Stop and Pause/Resume.
-pub fn tray(handle: &AppHandle, pause: bool) {
-    let app = handle.state::<crate::App>();
-    let state = app.sh.status().capture.state;
-    let r = match (pause, state.as_str()) {
-        (false, "recording" | "paused") => app.capture.send(json!({ "cmd": "stop" })),
-        (false, _) => app.capture.record(&app.sh),
-        (true, "paused") => app.capture.send(json!({ "cmd": "resume" })),
-        (true, _) => app.capture.send(json!({ "cmd": "pause" })),
-    };
-    if let Err(e) = r { app.sh.update(|s| s.capture.error = Some(e)); }
+pub fn capture_preview(app: tauri::State<crate::App>, on: bool, width: u32, fps: u32) {
+    let _ = app.capture.send(json!({ "cmd": "preview", "on": on, "width": width.clamp(320, 1280), "fps": fps.clamp(1, 15) }));
 }
 
 /// Move, resize, add or remove the webcam, also while recording.

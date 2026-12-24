@@ -3,369 +3,298 @@
 <title>Bolo</title>
 <link rel="stylesheet" href="style.css">
 </head><body>
-<aside class="nav">
-  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="#17181b" stroke="#3a3c43"/><rect x="9" y="5" width="6" height="2.2" rx="1.1" fill="#e59ab8"/><rect x="5" y="8.6" width="14" height="2.2" rx="1.1" fill="#e9e4d8"/><rect x="9.5" y="13.2" width="5" height="2.2" rx="1.1" fill="#7fa7d9"/><rect x="5" y="16.8" width="10" height="2.2" rx="1.1" fill="#e9e4d8"/></svg></div><b>Bolo</b></div>
-  <button class="tab active" data-page="transcribe"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M4 17v3h16v-3"/></svg>Transcribe</button>
-  <button class="tab" data-page="library"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Library</button>
-  <div class="navgroup" id="navModules">
-    <div class="navlabel">Modules</div>
-    <button class="tab" data-page="discord" data-module="discord" title="Meetings · Discord"><svg viewBox="0 0 24 24"><path d="M8 12h.01M16 12h.01M7 17c-2 0-4-1-4-3l1-7c1-1 3-2 5-2l1 2h4l1-2c2 0 4 1 5 2l1 7c0 2-2 3-4 3l-1-2H8z"/></svg>Discord<i class="badge" id="liveBadge" hidden></i></button>
-    <button class="tab" data-page="recorder" data-module="recorder" title="Meetings · Any app"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Any app</button>
-    <button class="tab" data-page="watch" data-module="watch"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Watch folders<i class="pip" id="watchPip" hidden></i></button>
-    <button class="tab" data-page="ask" data-module="ask"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L3 21l2-5.6A8 8 0 1 1 21 12z"/></svg>Ask library</button>
-    <button class="tab" data-page="study" data-module="study"><svg viewBox="0 0 24 24"><path d="M2 7l10-4 10 4-10 4zM6 9v5c3 3 9 3 12 0V9"/></svg>Study</button>
+<svg hidden><defs>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M10 7l5 5-5 5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 7l-5 5 5 5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16.5V20"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5V8.5h4"/></symbol>
+  <symbol id="i-hide" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.2A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a16 16 0 0 1-2.7 3.4M6.3 7.2A15 15 0 0 0 2.5 12S6 19 12 19a9.6 9.6 0 0 0 4.2-1"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4.5l8.5 15h-17zM12 10v4.5M12 17v.01"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1"/></symbol>
+</defs></svg>
+
+<header class="top">
+  <button class="brand" data-go="record" aria-label="Bolo, go to Record"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="#17181b" stroke="#3a3c43"/><rect x="9" y="5" width="6" height="2.2" rx="1.1" fill="#e59ab8"/><rect x="5" y="8.6" width="14" height="2.2" rx="1.1" fill="#e9e4d8"/><rect x="9.5" y="13.2" width="5" height="2.2" rx="1.1" fill="#7fa7d9"/><rect x="5" y="16.8" width="10" height="2.2" rx="1.1" fill="#e9e4d8"/></svg>Bolo</button>
+  <nav aria-label="Main">
+    <button class="tab" data-page="record">Record</button>
+    <button class="tab" data-page="library">Library</button>
+  </nav>
+  <div class="topright">
+    <button class="recpill" id="recPill" data-go="record" hidden><i></i><span id="recPillText"></span></button>
+    <span class="engstate" id="engState" hidden></span>
+    <button class="quiet" id="openImport"><svg class="i"><use href="#i-import"/></svg>Import</button>
+    <button class="quiet tab2" data-page="settings"><svg class="i"><use href="#i-gear"/></svg>Settings<i class="newdot" id="updDot" title="An update is available" hidden></i></button>
   </div>
-  <div class="navlabel">App</div>
-  <button class="tab" data-page="ai"><svg viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></svg>AI</button>
-  <button class="tab" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
-  <button class="tab" data-page="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></svg>About<i class="newdot" id="updDot" title="An update is available" hidden></i></button>
-  <div class="navfoot">
-    <div class="st"><i class="dot" id="dEngine"></i><span id="sEngine">Engine</span></div>
-    <div class="st" id="stSession" hidden><i class="dot" id="dSession"></i><span id="sSession"></span></div>
-  </div>
-</aside>
+</header>
 
 <main>
-<!-- ================= TRANSCRIBE ================= -->
-<section class="page" id="transcribe">
-  <div class="titlebar"><h1>Transcribe</h1><button class="help" data-help="transcribe">?</button></div>
-  <div class="card" id="recov" hidden>
-    <div class="head"><h2>A recording was cut off</h2><span class="hint">Bolo was closed in the middle of it</span></div>
-    <div class="meta">Everything up to that moment is saved: <b id="recovName"></b></div>
-    <div class="row"><button class="primary" id="recovGo">Transcribe it</button><button id="recovOpen">Show in folder</button><button class="ghost" id="recovNo">Dismiss</button></div>
+<div class="banner" id="setupBanner" hidden><div><b>Transcription is not installed yet</b><p id="setupText">You can record right away. To turn recordings into text, Bolo needs its transcription engine: a download of a few GB that takes 10 minutes or more.</p></div><button class="primary" id="setupGo">Install</button></div>
+<div class="banner" id="recov" hidden><div><b>A recording was cut off</b><p>Bolo was closed in the middle of <span id="recovName"></span>. Everything up to that moment is saved.</p></div>
+  <button class="ghost" id="recovNo">Dismiss</button><button id="recovOpen">Show in folder</button><button class="primary" id="recovGo">Transcribe it</button></div>
+
+<!-- ================= RECORD ================= -->
+<section class="page" id="record">
+  <h1 class="sr">Record</h1>
+  <div class="recmain">
+    <div class="stage" id="stage">
+      <img id="capPic" alt="What will be recorded" hidden>
+      <div class="stagemsg" id="stageMsg"><svg class="i"><use id="stageIcon" href="#i-screen"/></svg><b id="stageTitle"></b><p id="stageText"></p><button id="stageBtn" hidden></button></div>
+      <div class="duo" id="duo" hidden>
+        <div class="voice"><span class="spk" id="duoYou"></span><div class="wave" id="waveYou"></div></div>
+        <div class="voice"><span class="spk" id="duoOthers"></span><div class="wave" id="waveOthers"></div></div>
+      </div>
+      <div class="stagetools" id="stageTools" hidden><button id="capPick">Change</button><button class="iconbtn" id="capHide" aria-label="Turn the preview off" title="Turn the preview off"><svg class="i"><use href="#i-hide"/></svg></button></div>
+    </div>
+    <div class="transport">
+      <button class="recbtn" id="recBtn"><i></i><span id="recBtnText">Record</span></button>
+      <button class="big" id="pauseBtn" hidden>Pause</button>
+      <span class="timer" id="recTimer">0:00</span>
+      <span class="facts" id="recFacts"></span>
+    </div>
+    <div class="note" id="recMsg" role="status" hidden></div>
+    <div class="srcs">
+      <div class="src"><label for="q_source">Screen</label><select id="q_source"></select><div class="foot" id="footScreen"></div></div>
+      <div class="src"><label for="r_mic">Your microphone</label><select id="r_mic"></select><div class="foot"><div class="meter"><i id="lvlYou"></i></div></div></div>
+      <div class="src"><label>Computer sound</label><div class="static" id="spkName"></div><div class="foot"><div class="meter"><i id="lvlOthers"></i></div></div></div>
+      <div class="src"><label for="q_camera">Webcam</label><select id="q_camera"></select><div class="foot" id="footCam"></div></div>
+      <div class="src"><label for="q_names">Other people</label><select id="q_names"><option value="voice" data-hint="Speaker 1, Speaker 2… Rename them once, later">Told apart by voice</option><option value="one" data-hint="Everything the computer plays under one name">As one speaker</option><option value="discord" data-hint="For Discord calls: everyone's own name and track">Names from Discord</option></select><div class="foot" id="footNames"></div></div>
+      <div class="src"><label for="q_lang">Spoken language</label><select id="q_lang"></select><div class="foot" id="footLang"></div></div>
+    </div>
   </div>
-  <div class="card" id="drop">
-    <div class="head"><h2>Files</h2><span class="hint">Drop videos or audio anywhere in this window, or browse</span></div>
-    <div class="files" id="files"></div>
-    <div class="row"><button id="browse">Browse files…</button></div>
-    <div class="urlrow" id="urlRow">
-      <div class="head"><h2>Or a link <button class="help" data-help="urlimport">?</button></h2><span class="hint">YouTube, Vimeo, X, Instagram, podcasts and 1000+ sites</span></div>
-      <div class="row nowrap"><input id="url" placeholder="https://www.youtube.com/watch?v=…" class="grow">
-        <label class="chip" title="Download the video too, not just the audio"><input type="checkbox" id="urlVideo"> Keep video</label>
-        <label class="chip" title="If the link is a playlist, download every item"><input type="checkbox" id="urlPlaylist"> Whole playlist</label></div>
-    </div>
-    <div class="grid">
-      <label class="field">Model<select id="model"></select></label>
-      <label class="field">Language<select id="lang"></select></label>
-      <label class="field">Output files<select id="formats"><option value="both">Text + subtitles (.txt + .srt)</option><option value="txt">Text only (.txt)</option><option value="srt">Subtitles only (.srt)</option></select></label>
-    </div>
-    <div class="toggles">
-      <label class="chip" title="Labels who spoke: Speaker 1, Speaker 2… (needs a Hugging Face token). Meeting recordings always get exact names."><input type="checkbox" id="speakers"> Identify speakers</label>
-      <label class="chip" title="Much faster on a GPU. Turned off automatically when identifying speakers."><input type="checkbox" id="batched"> Fast mode</label>
-    </div>
-    <div class="actions"><span class="hint" id="goHint"></span><button class="primary" id="go" disabled>Transcribe</button></div>
-  </div>
-  <div class="section"><h2>Jobs</h2><span class="meta" id="jobCount"></span></div>
-  <div id="jobs"><div class="empty">No jobs yet. Drop a recording or paste a link on the left, then press Transcribe.</div></div>
+  <aside class="live panel">
+    <div class="livehead"><h2>Live transcript</h2><button class="small" id="listenBtn">Try it without recording</button></div>
+    <div class="people" id="people" hidden></div>
+    <div class="last" id="lastRec" hidden></div>
+    <div class="livebox" id="liveBox"><div id="liveLines"></div></div>
+  </aside>
 </section>
 
 <!-- ================= LIBRARY ================= -->
 <section class="page" id="library" hidden>
   <div id="libList">
-    <div class="titlebar"><h1>Library</h1><input class="search" id="libSearch" placeholder="Search titles, speakers, or words said…"><button class="help" data-help="library">?</button></div>
+    <div class="pagehead"><h1>Library</h1>
+      <div class="finder"><div class="seg2" role="radiogroup" aria-label="Search or ask"><button role="radio" aria-checked="true" id="modeSearch">Search</button><button role="radio" aria-checked="false" id="modeAsk">Ask AI</button></div>
+        <div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="libSearch" type="text" aria-label="Search your transcripts" placeholder="Titles, people, or words that were said"></div>
+        <button class="primary" id="askGo" hidden>Ask</button></div>
+      <button class="primary" id="importBtn"><svg class="i"><use href="#i-import"/></svg>Import</button></div>
+
+    <div class="panel importer" id="importer" hidden>
+      <div class="dropzone" id="drop"><b>Drop videos or audio here</b><span>or anywhere in this window</span><button id="browse">Choose files…</button></div>
+      <div class="files" id="files" hidden></div>
+      <div class="opts">
+        <div class="opt"><div><label for="url">Or paste a link</label><p>YouTube, Vimeo, X, Instagram, podcasts and 1000+ sites</p></div><input id="url" type="text" placeholder="https://"></div>
+        <div class="opt sub" id="urlOpts" hidden><div><label>From the link</label></div><div class="inline"><label class="tick"><input type="checkbox" id="urlVideo">Keep the video</label><label class="tick"><input type="checkbox" id="urlPlaylist">Whole playlist</label></div></div>
+        <div class="opt"><div><label for="lang">Spoken language</label></div><select id="lang"></select></div>
+        <div class="opt"><div><label for="model">Model</label></div><select id="model"></select></div>
+        <div class="opt"><div><label for="speakers">Tell speakers apart</label><p>Labels lines Speaker 1, Speaker 2… You name them afterwards</p></div><label class="switch"><input type="checkbox" role="switch" id="speakers"><i></i></label></div>
+      </div>
+      <div class="formend"><span class="meta" id="goHint"></span><button class="ghost" id="importClose">Cancel</button><button class="primary" id="go" disabled>Transcribe</button></div>
+    </div>
+
+    <div id="jobsBox" hidden><h2 class="sect">In progress</h2><div class="panel list" id="jobs"></div></div>
+    <div id="askOut" hidden></div>
     <div id="libHits"></div>
     <div id="libItems"></div>
   </div>
+
   <div id="viewer" hidden>
-    <div class="titlebar"><button class="back" id="vBack">← Library</button><h1 id="vTitle"></h1>
-      <div class="vact"><span class="meta" id="vDirty"></span><button class="primary" id="vSave" disabled>Save</button><button class="help" data-help="viewer">?</button></div></div>
+    <div class="pagehead"><button class="iconbtn" id="vBack" aria-label="Back to the Library"><svg class="i"><use href="#i-back"/></svg></button><h1 id="vTitle"></h1>
+      <span class="meta" id="vDirty"></span><button class="primary" id="vSave" disabled>Save</button></div>
     <div class="vgrid">
       <div class="vleft">
-        <div class="card vplayer"><video id="vVideo" controls preload="metadata"></video><div class="meta" id="vNoVideo" hidden>Video file not found - transcript only.</div></div>
-        <div class="card"><h2>Speakers</h2><p class="hint">Type a real name to rename everywhere. Click a name in the transcript to move that line to the next speaker.</p><div id="vSpeakers"></div></div>
-        <div class="card"><h2>Files</h2><div class="row" id="vFiles"></div><div class="row" id="vExport"></div></div>
+        <div class="panel vplayer"><video id="vVideo" controls preload="metadata"></video><div class="meta" id="vNoVideo" hidden>The video or audio file was moved or deleted. The transcript still works.</div></div>
+        <div class="panel pad"><h2>Speakers</h2><p class="hint">Type a name to rename that speaker everywhere.</p><div id="vSpeakers"></div></div>
+        <div class="panel pad"><h2>Files</h2><div class="row" id="vFiles"></div><h2 class="mt">Export</h2><div class="row" id="vExport"></div></div>
       </div>
-      <div class="card vright">
-        <div class="vtabs"><button class="vtab active" data-vt="lines">Transcript</button><button class="vtab" data-vt="aipanel">Ask AI</button><button class="vtab" data-vt="notes">Notes <span class="cnt" id="vNotesCnt"></span></button></div>
+      <div class="panel vright">
+        <div class="vtabs" role="tablist"><button class="vtab active" data-vt="lines">Transcript</button><button class="vtab" data-vt="aipanel">Ask AI</button><button class="vtab" data-vt="study">Study</button><button class="vtab" data-vt="notes">Notes<span class="cnt" id="vNotesCnt"></span></button></div>
         <div class="vpane" id="lines">
-          <div class="vtools"><input class="search" id="vSearch" placeholder="Search (Ctrl+F)"><span class="meta" id="vCount"></span><label class="chip"><input type="checkbox" id="vFollow" checked> Follow video</label></div>
+          <div class="vtools"><div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="vSearch" type="text" aria-label="Search this transcript" placeholder="Search this transcript"></div><span class="meta" id="vCount"></span><label class="tick"><input type="checkbox" id="vFollow" checked>Follow the video</label></div>
           <div id="vLines"></div>
         </div>
         <div class="vpane" id="aipanel" hidden>
-          <div class="vtools"><select id="aiPick" class="grow"></select><button class="help" data-help="ai">?</button></div>
+          <div class="vtools"><select id="aiPick" class="grow" aria-label="AI model"></select></div>
           <div class="actionsbar" id="aiActions"></div>
-          <div id="aiLog"><div class="empty">Ask anything about this recording - "summarize it", "what homework was given?", "list every question Rahul asked", "translate the key points to Hindi"…</div></div>
-          <div class="chatin"><textarea id="aiInput" rows="2" placeholder="Ask about this transcript… (Enter to send, Shift+Enter for a new line)"></textarea><button class="primary" id="aiSend">Ask</button></div>
+          <div id="aiLog"></div>
+          <div class="chatin"><textarea id="aiInput" rows="2" aria-label="Your question" placeholder="Ask about this recording"></textarea><button class="primary" id="aiSend">Ask</button></div>
         </div>
-        <div class="vpane" id="notes" hidden><div id="vNotes"></div></div>
+        <div class="vpane scroll" id="study" hidden>
+          <div class="opts">
+            <div class="opt"><div><label for="stAi">AI model</label></div><select id="stAi"></select></div>
+            <div class="opt"><div><label for="stLang">Write in</label><p>Leave empty for the language of the recording</p></div><input id="stLang" type="text" placeholder="Same as the recording"></div>
+            <div class="opt"><div><label for="stCards">Flashcards</label><p>Question and answer, with the time it came up. Saves for Anki</p></div><div class="inline end"><input type="number" id="stCards" value="20" min="3" max="100"><button id="stCardsGo">Make cards</button></div></div>
+            <div class="opt"><div><label for="stQuiz">Quiz</label><p>Multiple choice, with explanations</p></div><div class="inline end"><input type="number" id="stQuiz" value="10" min="3" max="50"><button id="stQuizGo">Make a quiz</button></div></div>
+            <div class="opt"><div><label for="stTo">Translate</label><p>New text and subtitles with the same timings</p></div><div class="inline end"><input id="stTo" type="text" placeholder="Hindi"><button id="stTrGo">Translate</button></div></div>
+          </div>
+          <div id="stOut"></div>
+        </div>
+        <div class="vpane scroll" id="notes" hidden><div id="vNotes"></div></div>
       </div>
     </div>
-  </div>
-</section>
-
-<!-- ================= MEETINGS · DISCORD ================= -->
-<section class="page" id="discord" hidden>
-  <div class="titlebar"><h1>Meetings · Discord</h1><button class="help" data-help="discord">?</button></div>
-  <div class="card sessioncard">
-    <div class="sessionmain"><div><h2 id="sesTitle">No session</h2><div class="meta" id="sesSub">Start a session to connect OBS and the Discord bot. Nothing connects until you do.</div></div>
-      <button class="primary big" id="sesBtn">Start session</button></div>
-  </div>
-  <div id="sesBody">
-    <div class="capslot"></div>
-    <div class="cards3">
-      <div class="card stat"><div class="k">OBS</div><div class="v" id="hObs">—</div><div class="s" id="hObsSub"></div></div>
-      <div class="card stat"><div class="k">Discord <button class="mini" id="dToggle" hidden></button></div><div class="v" id="hDiscord">—</div><div class="s" id="hDiscordSub"></div></div>
-      <div class="card stat"><div class="k">Speaker tracks</div><div class="v" id="hTracks">—</div><div class="s" id="hTracksSub"></div></div>
-    </div>
-    <div class="notice" id="agentNote" hidden></div>
-    <div class="section"><h2>Live transcript</h2><span class="meta" id="liveMeta"></span></div>
-    <div class="people" id="people"></div>
-    <div class="card livebox"><div id="liveLines"><div class="empty">Lines appear a second or two after each person finishes a sentence, while OBS is recording.</div></div></div>
-    <p class="hint">Live lines use a fast model, so expect a few mistakes. The full transcript made after you stop recording is the accurate one.</p>
-  </div>
-  <div class="capsetupslot"></div>
-  <details class="card" id="discordSetup"><summary><h2>Setup</h2><span class="hint grow">Bot token, your Discord ID, OBS connection, what happens after recording</span></summary>
-    <div class="grid">
-      <label class="field"><span class="fl">Bot token <button class="help" data-help="discord-bot">?</button></span><input type="password" id="s_bot_token" autocomplete="off"></label>
-      <label class="field"><span class="fl">Your Discord user ID(s) <button class="help" data-help="discord-id">?</button></span><input id="s_owner_ids" placeholder="123456789012345678, …"></label>
-    </div>
-    <div class="grid">
-      <label class="field">OBS host<input id="s_obs_host" placeholder="localhost"></label>
-      <label class="field">OBS port<input id="s_obs_port" type="number" placeholder="4455"></label>
-      <label class="field"><span class="fl">OBS WebSocket password <button class="help" data-help="obs">?</button></span><input type="password" id="s_obs_password" autocomplete="off"></label>
-    </div>
-    <div class="grid">
-      <label class="field">Model for recordings<select id="s_a_model" class="modelsel"></select></label>
-      <label class="field">Language for recordings<select id="s_a_language" class="langsel"></select></label>
-    </div>
-    <div class="toggles">
-      <label class="chip"><input type="checkbox" id="s_a_auto"> Transcribe automatically when OBS stops</label>
-      <label class="chip" title="Each person's own audio file (WAV) stays next to the video"><input type="checkbox" id="s_keep_tracks"> Keep per-person audio files</label>
-      <label class="chip" title="Start a session automatically when the app opens"><input type="checkbox" id="m_discord_autostart"> Start a session when the app opens</label>
-    </div>
-    <div class="actions"><span class="meta" id="dSetMsg"></span><button class="primary" id="dSetSave">Save setup</button></div>
-  </details>
-</section>
-
-<!-- ================= MEETINGS · ANY APP ================= -->
-<section class="page" id="recorder" hidden>
-  <div class="titlebar"><h1>Meetings · Any app</h1><button class="help" data-help="recorder">?</button></div>
-  <div class="card sessioncard">
-    <div class="sessionmain"><div><h2 id="rTitle">No session</h2><div class="meta" id="rSub"></div></div>
-      <button class="primary big" id="rBtn">Start session</button></div>
-  </div>
-  <div class="capslot">
-  <div class="card" id="capCard" hidden>
-    <div class="capgrid"><div class="cappic"><img id="capPic" alt="What is being recorded" hidden><span class="meta">The preview appears here</span></div>
-      <div class="capside"><h2 id="capTitle">Starting…</h2><div class="meta" id="capSub"></div>
-        <div class="row capbtns"><button class="primary" id="capRec">● Record</button><button id="capPause" hidden>Pause</button><button class="danger" id="capStop" hidden>Stop</button>
-          <select id="capKind" aria-label="What to record"><option value="screen">Whole screen</option><option value="window">One window</option></select><button id="capPick">Choose…</button></div>
-        <div class="hint" id="capOff" hidden>End the session and start it again to restart the recorder.</div></div></div>
-    <div class="notice" id="capMsg" hidden></div>
-  </div>
-  </div>
-  <div class="cards3 recsides">
-    <div class="card stat side" id="rYou"><div class="k">You · microphone</div><div class="v" id="rYouName">—</div><div class="meter"><i id="rYouLvl"></i></div><div class="s" id="rMic"></div></div>
-    <div class="card stat side" id="rOthers"><div class="k">Others · computer sound</div><div class="v" id="rOthersName">—</div><div class="meter"><i id="rOthersLvl"></i></div><div class="s" id="rSpk"></div></div>
-    <div class="card stat" id="rObsCard"><div class="k">OBS · screen</div><div class="v" id="rObs">—</div><div class="s" id="rObsSub"></div></div>
-    <div class="card stat" id="rFileCard"><div class="k">Saving to</div><div class="v" id="rFile">—</div><div class="s"><a href="#" id="rOpen">Open folder</a></div></div>
-  </div>
-  <p class="hint">Wear headphones: with speakers, your microphone also picks up the other people and their words can show up as yours.</p>
-  <div class="section"><h2>Live transcript</h2><span class="meta" id="rLiveMeta"></span></div>
-  <div class="card livebox"><div id="rLines"><div class="empty">Lines appear a second or two after someone finishes a sentence. The full, accurate transcript is made when you stop.</div></div></div>
-  <div class="capsetupslot">
-  <details class="card" id="capSetup" hidden><summary><h2>Screen recorder</h2><span class="hint grow">Who records the screen, quality, webcam</span></summary>
-    <div class="grid">
-      <label class="field"><span class="fl">Record the screen with <button class="help" data-help="capture">?</button></span><select id="c_with"><option value="obs">OBS (a separate program)</option><option value="bolo">Bolo itself (beta)</option></select></label>
-    </div>
-    <div id="capFields" hidden>
-      <div class="caprec"><div><b>Recommended settings</b><div class="meta" id="c_recmsg"></div></div>
-        <select id="c_motion" aria-label="What you record"><option value="calls">Meetings and lectures</option><option value="motion">Games and video</option></select><button class="primary" id="c_recommend">Choose for me</button></div>
-      <div class="grid">
-        <label class="field">What to record<select id="c_source"><option value="screen">Whole screen</option><option value="window">One window</option></select></label>
-        <label class="field">Quality<select id="c_quality"><option value="small">Small files</option><option value="high">High</option><option value="best">Near lossless (large files)</option></select></label>
-        <label class="field">Frames per second<select id="c_fps"><option>30</option><option>60</option></select></label>
-        <label class="field">Resolution<select id="c_height"><option value="0">Same as the screen</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
-        <label class="field">File type<select id="c_format"><option value="mp4">MP4 (recommended)</option><option value="mov">MOV</option><option value="mkv">MKV</option></select></label>
-      </div>
-      <div class="grid" id="c_x11"><label class="field">Which one<select id="c_x11pick"></select></label></div>
-      <div class="grid">
-        <label class="field">Webcam in the corner<select id="c_camera"></select></label>
-        <label class="field">Corner<select id="c_corner"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option></select></label>
-        <label class="field">Webcam size<select id="c_camsize"><option value="15">Small</option><option value="20">Medium</option><option value="30">Large</option></select></label>
-      </div>
-      <div class="toggles"><label class="chip"><input type="checkbox" id="c_cursor"> Show the mouse pointer</label></div>
-      <details class="capadv"><summary>Advanced</summary><div class="grid">
-        <label class="field">Video format<select id="c_codec"></select></label>
-        <label class="field">Encoder<select id="c_encoder"></select></label>
-        <label class="field">Encoder speed<select id="c_preset"></select></label>
-        <label class="field">Fixed bitrate (kbit/s)<input id="c_bitrate" type="number" placeholder="Off: constant quality"></label>
-        <label class="field">Quality number (1-51, lower is better)<input id="c_level" type="number" placeholder="From Quality"></label>
-        <label class="field">Keyframe every (seconds)<input id="c_keyint" type="number"></label>
-        <label class="field">Sound (kbit/s per track)<select id="c_audio_kbps"><option>128</option><option>192</option><option>256</option><option>320</option></select></label>
-        <label class="field">File name<input id="c_name" placeholder="Meeting {date} {time}"></label>
-      </div></details>
-      <p class="hint">Recordings go to the folder set under Meetings · Any app. The sound is also saved separately, so a problem with the picture never costs you the transcript.</p>
-    </div>
-  </details>
-  </div>
-  <details class="card" id="recSetup"><summary><h2>Setup</h2><span class="hint grow">Microphone, names, where recordings go</span></summary>
-    <div class="grid">
-      <label class="field">Microphone<select id="r_mic"></select></label>
-      <label class="field"><span class="fl">Recordings folder</span><span class="row"><input id="r_folder" class="grow"><button id="r_pick">Choose…</button></span></label>
-    </div>
-    <div class="grid">
-      <label class="field">Your name in transcripts<input id="r_you" placeholder="Your name from Settings, or &quot;You&quot;"></label>
-      <label class="field">Name for the other side<input id="r_others" placeholder="Others"></label>
-    </div>
-    <div class="toggles">
-      <label class="chip" title="The screen is recorded too; your mic and the computer sound are saved next to the video"><input type="checkbox" id="r_obs"> Record the screen</label>
-      <label class="chip"><input type="checkbox" id="r_auto"> Transcribe automatically when recording stops</label>
-    </div>
-    <div class="grid" id="rObsFields">
-      <label class="field">OBS host<input id="r_obs_host" placeholder="localhost"></label>
-      <label class="field">OBS port<input id="r_obs_port" type="number" placeholder="4455"></label>
-      <label class="field"><span class="fl">OBS WebSocket password <button class="help" data-help="obs">?</button></span><input type="password" id="r_obs_password" autocomplete="off"></label>
-    </div>
-    <p class="hint">Model, language and "Identify speakers" come from the Transcribe page. With Identify speakers on, the other side is split into Speaker 1, Speaker 2… by voice. The OBS connection is shared with the Discord module.</p>
-    <div class="actions"><span class="meta" id="rSetMsg"></span><button class="primary" id="rSetSave">Save setup</button></div>
-  </details>
-</section>
-
-<!-- ================= WATCH ================= -->
-<section class="page" id="watch" hidden>
-  <div class="titlebar"><h1>Watch folders</h1><button class="help" data-help="watch">?</button></div>
-  <div class="card sessioncard">
-    <div class="sessionmain"><div><h2 id="wTitle">Watching is off</h2><div class="meta" id="wSub"></div></div>
-      <label class="switch big"><input type="checkbox" id="wActive"><i></i></label></div>
-  </div>
-  <div class="section"><h2>Folders</h2><span class="meta" id="wCount"></span></div>
-  <div id="watchList"></div>
-  <div class="card"><div class="head"><h2>Add a folder</h2><span class="hint">New videos or audio copied into it get transcribed with these settings</span></div>
-    <div class="grid">
-      <label class="field">Model<select id="w_model" class="modelsel"></select></label>
-      <label class="field">Language<select id="w_lang" class="langsel"></select></label>
-    </div>
-    <div class="toggles">
-      <label class="chip"><input type="checkbox" id="w_speakers"> Identify speakers</label>
-      <label class="chip" title="Otherwise only files added from now on are transcribed"><input type="checkbox" id="w_existing"> Also transcribe files already in it</label>
-    </div>
-    <div class="actions"><span></span><button class="primary" id="addWatch">Choose folder…</button></div>
-  </div>
-</section>
-
-<!-- ================= ASK ================= -->
-<section class="page" id="ask" hidden>
-  <div class="titlebar"><h1>Ask your library</h1><button class="help" data-help="ask">?</button></div>
-  <div class="card">
-    <div class="row nowrap"><input id="askQ" class="grow" placeholder="e.g. What did the teacher say about the group discussion?  ·  When did we decide the launch date?"><select id="askPick"></select><button class="primary" id="askGo">Ask</button></div>
-    <p class="hint">Searches every transcript for the words in your question, then the AI answers from those moments only, with links to the exact time.</p>
-  </div>
-  <div id="askOut"></div>
-</section>
-
-<!-- ================= STUDY ================= -->
-<section class="page" id="study" hidden>
-  <div class="titlebar"><h1>Study</h1><button class="help" data-help="study">?</button></div>
-  <div class="card"><div class="grid">
-    <label class="field">Transcript<select id="stPick"></select></label>
-    <label class="field">AI<select id="stAi"></select></label>
-    <label class="field">Write in (language)<input id="stLang" placeholder="Same as the recording"></label>
-  </div></div>
-  <div class="cards2">
-    <div class="card tool"><h2>Flashcards</h2><p class="meta">Question on the front, answer on the back, with the time it was taught. Save as CSV for Anki.</p>
-      <div class="row"><label class="field inline">How many<input type="number" id="stCards" value="20" min="3" max="100"></label><button class="primary" id="stCardsGo">Make flashcards</button></div></div>
-    <div class="card tool"><h2>Quiz</h2><p class="meta">Multiple-choice questions that check you understood, with explanations.</p>
-      <div class="row"><label class="field inline">Questions<input type="number" id="stQuiz" value="10" min="3" max="50"></label><button class="primary" id="stQuizGo">Make a quiz</button></div></div>
-    <div class="card tool"><h2>Translate</h2><p class="meta">Every line translated with the same timings - new .txt and .srt subtitles next to the video.</p>
-      <div class="row"><input id="stTo" placeholder="e.g. Hindi, English, Spanish" class="grow"><button class="primary" id="stTrGo">Translate</button></div></div>
-    <div class="card tool"><h2>Export</h2><p class="meta">The transcript plus any AI notes you saved, as a document.</p>
-      <div class="row"><button id="stMd">Markdown</button><button id="stDocx">Word (.docx)</button><button id="stPdf">PDF</button></div></div>
-  </div>
-  <div id="stOut"></div>
-</section>
-
-<!-- ================= AI ================= -->
-<section class="page" id="ai" hidden>
-  <div class="titlebar"><h1>AI</h1><button class="help" data-help="ai">?</button></div>
-  <div class="card"><div class="head"><h2>Default</h2><span class="hint">Used everywhere unless you pick another one</span></div>
-    <div class="grid">
-      <label class="field">Provider<select id="aiDefProv"></select></label>
-      <label class="field">Model<select id="aiDefModel"></select></label>
-      <label class="field"><span class="fl">Max answer length (tokens) <button class="help" data-help="ai-tokens">?</button></span><input type="number" id="aiMax" min="256" max="128000" step="256"></label>
-    </div>
-  </div>
-  <div class="section"><h2>Providers</h2><span class="hint">Add a key for any you want to use - keys stay on this computer</span></div>
-  <div id="aiProviders"></div>
-  <div class="section"><h2>Saved actions</h2><button class="help" data-help="ai-actions">?</button></div>
-  <div class="card"><p class="hint">One-click prompts that appear in the Library viewer's Ask AI tab. Use <code>{speakers}</code>, <code>{my_name}</code>, <code>{title}</code>, <code>{language}</code> - the transcript itself is always included.</p>
-    <div id="aiActionList"></div>
-    <div class="actions"><button id="aiAddAction">+ Add action</button><span><span class="meta" id="aiMsg"></span> <button class="primary" id="aiSave">Save</button></span></div>
   </div>
 </section>
 
 <!-- ================= SETTINGS ================= -->
 <section class="page" id="settings" hidden>
-  <div class="titlebar"><h1>Settings</h1></div>
-  <div class="stabs"><button class="stab active" data-st="general">General</button><button class="stab" data-st="modules">Modules</button><button class="stab" data-st="transcription">Transcription</button><button class="stab" data-st="models">Models</button></div>
+  <div class="setgrid">
+    <div class="setnav"><h1>Settings</h1>
+      <nav aria-label="Settings">
+      <button class="stab active" data-st="general">General</button><button class="stab" data-st="recording">Recording</button><button class="stab" data-st="transcription">Transcription</button><button class="stab" data-st="models">Models</button><button class="stab" data-st="ai">AI</button><button class="stab" data-st="discord">Discord names</button><button class="stab" data-st="watch">Watch folders</button><button class="stab" data-st="about">About<i class="newdot" id="updDot2" hidden></i></button>
+      </nav><span class="savedmsg" id="savedMsg" role="status"></span></div>
+    <div class="setbody">
 
-  <div class="spane" id="st-general">
-    <div class="card"><div class="head"><h2>You</h2></div>
-      <label class="field"><span class="fl">Your name <span class="hint">used by AI prompts ({my_name}) - e.g. "address me as you"</span></span><input id="s_my_name"></label></div>
-    <div class="card"><div class="head"><h2>Window &amp; startup</h2></div><div class="toggles">
-      <label class="chip"><input type="checkbox" id="s_autostart"> Start when I log in (in the tray)</label>
-      <label class="chip"><input type="checkbox" id="s_close_to_tray"> Closing the window keeps it running in the tray</label>
-      <label class="chip"><input type="checkbox" id="s_notify"> Notify me when a transcript is ready</label></div></div>
-    <div class="card"><div class="head"><h2>Keys</h2></div>
-      <label class="field"><span class="fl">Hugging Face token <button class="help" data-help="speakers">?</button> <span class="hint">needed for "Identify speakers" and private models</span></span><input type="password" id="s_hf_token" autocomplete="off"></label>
-      <p class="hint">AI keys are on the <a href="#" data-go="ai">AI page</a>. The Discord bot token is in Meetings · Discord → Setup.</p></div>
-    <div class="card"><div class="head"><h2>Engine</h2><button class="help" data-help="engine">?</button></div>
-      <label class="field">Python used by the engine<input id="s_python"></label>
-      <div class="row"><button id="restartEngine">Restart engine</button><button id="openLogs">Open logs folder</button></div></div>
-    <div class="actions"><span class="meta" id="setMsg"></span><button class="primary" id="setSave">Save</button></div>
+    <div class="spane" id="st-general">
+      <div class="panel opts">
+        <div class="opt"><div><label for="s_my_name">Your name</label><p>Marks what you say in transcripts, and AI prompts can use it</p></div><input id="s_my_name" type="text" placeholder="You"></div>
+        <div class="opt"><div><label for="s_autostart">Start when I log in</label><p>Opens quietly in the tray</p></div><label class="switch"><input type="checkbox" role="switch" id="s_autostart"><i></i></label></div>
+        <div class="opt"><div><label for="s_close_to_tray">Keep running when the window is closed</label><p>Recordings and transcripts go on in the tray</p></div><label class="switch"><input type="checkbox" role="switch" id="s_close_to_tray"><i></i></label></div>
+        <div class="opt"><div><label for="s_notify">Tell me when a transcript is ready</label></div><label class="switch"><input type="checkbox" role="switch" id="s_notify"><i></i></label></div>
+      </div>
+    </div>
+
+    <div class="spane" id="st-recording" hidden>
+      <div class="recommend panel" id="recBox"><div><b id="c_rectitle"></b><p id="c_recmsg"></p></div><button id="c_recommend"></button></div>
+      <h2 class="sect">Files</h2>
+      <div class="panel opts">
+        <div class="opt"><div><label for="r_folder">Save recordings in</label></div><div class="inline"><input id="r_folder" type="text" class="grow"><button id="r_pick">Choose…</button></div></div>
+        <div class="opt"><div><label for="c_name">File name</label><p><code>{date}</code> and <code>{time}</code> are filled in</p></div><input id="c_name" type="text"></div>
+        <div class="opt"><div><label for="r_auto">Transcribe when a recording stops</label></div><label class="switch"><input type="checkbox" role="switch" id="r_auto"><i></i></label></div>
+        <div class="opt"><div><label for="s_keep_tracks">Keep each speaker's sound file</label><p>Separate WAV files next to the recording</p></div><label class="switch"><input type="checkbox" role="switch" id="s_keep_tracks"><i></i></label></div>
+        <div class="opt"><div><label for="r_others">Name for the other side</label><p>Used when the other people are one speaker</p></div><input id="r_others" type="text" placeholder="Others"></div>
+      </div>
+      <div id="videoSet">
+      <h2 class="sect">Picture</h2>
+      <div class="panel opts">
+        <div class="opt"><div><label for="c_quality">Quality</label></div><select id="c_quality"><option value="small">Small files</option><option value="high">High</option><option value="best" data-hint="Large files">Near lossless</option></select></div>
+        <div class="opt"><div><label for="c_height">Size</label></div><select id="c_height"><option value="0">Same as the screen</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></div>
+        <div class="opt"><div><label for="c_fps">Frames per second</label><p>30 is right for calls and lessons, 60 for games</p></div><select id="c_fps"><option value="30">30</option><option value="60">60</option></select></div>
+        <div class="opt"><div><label for="c_format">File type</label></div><select id="c_format"><option value="mp4" data-hint="Plays everywhere">MP4</option><option value="mov">MOV</option><option value="mkv">MKV</option></select></div>
+        <div class="opt"><div><label for="c_cursor">Show the mouse pointer</label></div><label class="switch"><input type="checkbox" role="switch" id="c_cursor"><i></i></label></div>
+        <div class="opt" id="c_x11"><div><label for="c_x11pick">Which screen or window</label></div><select id="c_x11pick"></select></div>
+        <div class="opt"><div><label for="c_corner">Webcam position</label><p>Pick the webcam itself on the Record page</p></div><div class="inline halves"><select id="c_corner"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option></select><select id="c_camsize" aria-label="Webcam size"><option value="15">Small</option><option value="20">Medium</option><option value="30">Large</option></select></div></div>
+      </div>
+      <details class="more"><summary><svg class="i"><use href="#i-next"/></svg>Encoder settings</summary>
+      <div class="panel opts">
+        <div class="opt"><div><label for="c_codec">Video format</label></div><select id="c_codec"></select></div>
+        <div class="opt"><div><label for="c_encoder">Encoder</label></div><select id="c_encoder"></select></div>
+        <div class="opt"><div><label for="c_preset">Encoder speed</label></div><select id="c_preset"></select></div>
+        <div class="opt"><div><label for="c_bitrate">Fixed bitrate</label><p>kbit/s. Empty keeps the quality constant instead</p></div><input id="c_bitrate" type="number" placeholder="Off"></div>
+        <div class="opt"><div><label for="c_level">Quality number</label><p>1 to 51, lower is better. Empty follows Quality above</p></div><input id="c_level" type="number" placeholder="Automatic"></div>
+        <div class="opt"><div><label for="c_keyint">Keyframe every</label><p>Seconds</p></div><input id="c_keyint" type="number"></div>
+        <div class="opt"><div><label for="c_audio_kbps">Sound in the video</label><p>kbit/s for each track</p></div><select id="c_audio_kbps"><option>128</option><option>192</option><option>256</option><option>320</option></select></div>
+        <div class="opt" id="retestRow"><div><label>Test this computer again</label><p>After a new graphics card or driver, for example</p></div><button id="c_retest">Run the test</button></div>
+      </div></details>
+      </div>
+      <details class="more" id="obsBox"><summary><svg class="i"><use href="#i-next"/></svg>Use OBS for the screen instead</summary>
+      <div class="panel opts">
+        <div class="opt"><div><label for="c_obs">Record the screen with OBS</label><p>For existing OBS scenes and plugins. Bolo's own recorder needs nothing else installed <button class="help" data-help="obs">How to connect</button></p></div><label class="switch"><input type="checkbox" role="switch" id="c_obs"><i></i></label></div>
+        <div class="opt obsf"><div><label for="s_obs_host">OBS address</label></div><div class="inline halves"><input id="s_obs_host" type="text" placeholder="localhost"><input id="s_obs_port" type="number" placeholder="4455" aria-label="OBS port"></div></div>
+        <div class="opt obsf"><div><label for="s_obs_password">WebSocket password</label></div><input type="password" id="s_obs_password" autocomplete="off"></div>
+      </div></details>
+    </div>
+
+    <div class="spane" id="st-transcription" hidden>
+      <div class="panel opts" id="engSimple"></div>
+      <h2 class="sect">Telling speakers apart</h2>
+      <div class="panel opts">
+        <div class="opt"><div><label for="s_hf_token">Hugging Face token</label><p>Free. Lets Bolo recognise voices on this computer <button class="help" data-help="speakers">How to get it</button></p></div><input type="password" id="s_hf_token" autocomplete="off" placeholder="Paste the token"></div>
+      </div>
+      <details class="more" id="engMore"><summary><svg class="i"><use href="#i-next"/></svg>Advanced</summary><div id="engAdvanced"></div>
+      <div class="formend"><button class="ghost" id="engReset" hidden>Put everything back to default</button></div></details>
+    </div>
+
+    <div class="spane" id="st-models" hidden>
+      <div class="panel list" id="modelRows"></div>
+      <h2 class="sect">Add another model</h2>
+      <div class="panel opts">
+        <div class="opt"><div><label for="mRepo">From Hugging Face</label><p>Any CTranslate2 Whisper model, as owner/name</p></div><div class="inline"><input id="mRepo" type="text" class="grow" placeholder="owner/name"><button id="mRepoGo">Download</button></div></div>
+        <div class="opt"><div><label>From this computer</label><p>A folder with a converted model</p></div><button id="mFolder">Choose a folder…</button></div>
+        <div class="opt"><div><label>Models are stored in</label></div><span class="meta path" id="mCache"></span></div>
+      </div>
+    </div>
+
+    <div class="spane" id="st-ai" hidden>
+      <div class="panel opts">
+        <div class="opt"><div><label for="aiDefProv">Default provider</label><p>Answers questions and makes study material. Only the text you ask about is sent</p></div><select id="aiDefProv"></select></div>
+        <div class="opt"><div><label for="aiDefModel">Default model</label></div><select id="aiDefModel"></select></div>
+        <div class="opt"><div><label for="aiMax">Longest answer</label><p>In tokens. Raise it if answers are cut off</p></div><input type="number" id="aiMax" min="256" max="128000" step="256"></div>
+      </div>
+      <h2 class="sect">Providers <button class="help" data-help="ai">Getting a key</button></h2>
+      <div id="aiProviders"></div>
+      <h2 class="sect">One-click prompts <button class="help" data-help="ai-actions">How they work</button></h2>
+      <div class="panel pad"><div id="aiActionList"></div><button id="aiAddAction">Add a prompt</button></div>
+    </div>
+
+    <div class="spane" id="st-discord" hidden>
+      <p class="lead">For calls on Discord, a bot you own can join the channel and record everyone on their own track, so every line carries the right name. Every other app works without this. <button class="help" data-help="discord">How it works</button></p>
+      <div class="panel opts">
+        <div class="opt"><div><label for="s_bot_token">Bot token</label><p><button class="help" data-help="discord-bot">How to make a bot</button></p></div><input type="password" id="s_bot_token" autocomplete="off" placeholder="Paste the token"></div>
+        <div class="opt"><div><label for="s_owner_ids">Your Discord user ID</label><p>The bot follows you into voice channels <button class="help" data-help="discord-id">Where to find it</button></p></div><input id="s_owner_ids" type="text" inputmode="numeric" placeholder="123456789012345678"></div>
+        <div class="opt"><div><label for="d_use">Use names from Discord</label><p>Also under Other people on the Record page</p></div><label class="switch"><input type="checkbox" role="switch" id="d_use"><i></i></label></div>
+        <div class="opt"><div><label for="d_auto">Connect the bot when Bolo opens</label><p>Otherwise it joins when you record, or when you press Connect</p></div><label class="switch"><input type="checkbox" role="switch" id="d_auto"><i></i></label></div>
+      </div>
+    </div>
+
+    <div class="spane" id="st-watch" hidden>
+      <div class="panel opts"><div class="opt"><div><label for="wActive">Transcribe new files by themselves</label><p id="wSub">Video and audio that appears in these folders is transcribed on its own</p></div><label class="switch"><input type="checkbox" role="switch" id="wActive"><i></i></label></div></div>
+      <h2 class="sect">Folders</h2>
+      <div class="panel list" id="watchList"></div>
+      <h2 class="sect">Add a folder</h2>
+      <div class="panel opts">
+        <div class="opt"><div><label for="w_lang">Spoken language</label></div><select id="w_lang" class="langsel"></select></div>
+        <div class="opt"><div><label for="w_model">Model</label></div><select id="w_model" class="modelsel"></select></div>
+        <div class="opt"><div><label for="w_speakers">Tell speakers apart</label></div><label class="switch"><input type="checkbox" role="switch" id="w_speakers"><i></i></label></div>
+        <div class="opt"><div><label for="w_existing">Also transcribe what is already there</label></div><label class="switch"><input type="checkbox" role="switch" id="w_existing"><i></i></label></div>
+        <div class="opt"><div><label>Folder</label></div><button id="addWatch">Choose a folder…</button></div>
+      </div>
+    </div>
+
+    <div class="spane" id="st-about" hidden>
+      <div class="panel opts">
+        <div class="opt"><div><label id="updTitle">Bolo</label><p id="updMsg">Checking for updates…</p><div class="bar" id="updBar" hidden><i></i></div></div><div class="inline end"><button id="updCheck">Check for updates</button><button id="updPage" hidden>Open the download page</button><button class="primary" id="updGo" hidden>Update and restart</button></div></div>
+        <div class="opt" id="updNotesRow" hidden><div id="updNotes" class="mdbody"></div></div>
+        <div class="opt"><div><label id="engTitle">Transcription engine</label><p id="engText">Checking…</p></div><div class="inline end"><button id="openLogs">Logs</button><button id="restartEngine">Restart</button><button class="primary" id="engInstall" hidden>Install</button></div></div>
+      </div>
+      <details class="more" id="checksBox"><summary><svg class="i"><use href="#i-next"/></svg><span id="checksTitle">What works on this computer</span></summary><div class="panel list" id="aboutChecks"></div></details>
+      <details class="more"><summary><svg class="i"><use href="#i-next"/></svg>Engine's Python</summary><div class="panel opts"><div class="opt"><div><label for="s_python">Python program</label><p>Found automatically. Change it only to use an environment of your own</p></div><input id="s_python" type="text"></div></div></details>
+      <h2 class="sect">Guides</h2>
+      <div class="guides" id="aboutGuides"></div>
+      <p class="lead small">Everything is transcribed on this computer. Only text you send to an AI provider leaves it. Bolo is free software under the GPL-3.0.</p>
+    </div>
+    </div>
   </div>
-
-  <div class="spane" id="st-modules" hidden><p class="hint">Turn on only what you use. Off modules disappear from the sidebar and do nothing in the background.</p><div id="modList"></div></div>
-
-  <div class="spane" id="st-transcription" hidden>
-    <div class="card"><div class="head"><h2>Basics</h2><button class="help" data-help="transcription">?</button></div><div class="grid" id="engSimple"></div></div>
-    <div class="card"><div class="head"><h2>Advanced</h2><label class="switch"><input type="checkbox" id="engAdv"><i></i></label></div>
-      <p class="hint" id="engAdvHint">Every Whisper, voice-detection and speaker setting. Leave these alone unless you know what you want to change - each has a ↺ to restore its default.</p>
-      <div id="engAdvanced" hidden></div></div>
-    <div class="actions"><span class="meta" id="engMsg"></span><span><button id="engReset">Reset all to defaults</button> <button class="primary" id="engSave">Save</button></span></div>
-  </div>
-
-  <div class="spane" id="st-models" hidden>
-    <div class="card"><div class="head"><h2>Whisper models</h2><button class="help" data-help="models">?</button></div>
-      <div id="modelRows"></div></div>
-    <div class="card"><div class="head"><h2>Add any model</h2></div>
-      <p class="hint">Any CTranslate2 Whisper model from Hugging Face (owner/name), e.g. a fine-tune for your language, or a folder on this computer.</p>
-      <div class="row nowrap"><input id="mRepo" class="grow" placeholder="e.g. deepdml/faster-whisper-large-v3-turbo-ct2"><button id="mRepoGo">Download</button><button id="mFolder">Use a folder…</button></div></div>
-    <div class="card"><div class="head"><h2>Where models are stored</h2></div><div class="meta" id="mCache"></div></div>
-  </div>
-</section>
-
-<!-- ================= ABOUT ================= -->
-<section class="page" id="about" hidden>
-  <div class="titlebar"><h1>About</h1><button id="aboutDeps" title="pip install -r requirements.txt into the engine's Python">Install engine requirements</button><button id="aboutRun">Run checks again</button></div>
-  <div class="card abouthead"><div class="logo big"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x=".5" y=".5" width="23" height="23" rx="5.5" fill="#17181b" stroke="#3a3c43"/><rect x="9" y="5" width="6" height="2.2" rx="1.1" fill="#e59ab8"/><rect x="5" y="8.6" width="14" height="2.2" rx="1.1" fill="#e9e4d8"/><rect x="9.5" y="13.2" width="5" height="2.2" rx="1.1" fill="#7fa7d9"/><rect x="5" y="16.8" width="10" height="2.2" rx="1.1" fill="#e9e4d8"/></svg></div>
-    <div><h2>Bolo <span class="meta" id="aboutVer"></span></h2><div class="meta">Local Whisper transcription with exact speaker names, AI with any provider, and study tools. Your audio never leaves this computer; only text you send to an AI provider does.</div></div></div>
-  <div class="card" id="aboutUpdate"><div class="updrow"><div><b id="updTitle">Updates</b><div class="meta" id="updMsg">Checking…</div></div>
-    <button id="updCheck">Check for updates</button><button id="updPage" hidden>Open the release page</button><button class="primary" id="updGo" hidden>Update and restart</button></div>
-    <div class="bar" id="updBar" hidden><i></i></div><div id="updNotes" hidden></div></div>
-  <div class="section"><h2>What works on this computer</h2></div>
-  <div class="card" id="aboutChecks"><div class="meta">Checking…</div></div>
-  <div class="section"><h2>Guides</h2></div>
-  <div class="card" id="aboutGuides"></div>
 </section>
 </main>
 
-<aside class="helppanel" id="helpPanel" hidden>
-  <div class="helphead"><h2 id="helpTitle"></h2><button class="ghost" id="helpClose">✕</button></div>
+<aside class="helppanel" id="helpPanel" aria-labelledby="helpTitle" hidden>
+  <div class="helphead"><h2 id="helpTitle"></h2><button class="iconbtn" id="helpClose" aria-label="Close help"><svg class="i"><use href="#i-close"/></svg></button></div>
   <div id="helpBody"></div>
 </aside>
-<div class="toast" id="toast" hidden></div>
+<div class="dropall" id="dropAll" hidden><b>Drop to transcribe</b></div>
+<dialog id="dlg"><form method="dialog"><h2 id="dlgTitle"></h2><p id="dlgText"></p><input id="dlgInput" type="text" hidden><div class="formend"><button value="" class="ghost" id="dlgNo">Cancel</button><button value="yes" class="primary" id="dlgYes"></button></div></form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="help.js"></script>
+<script src="controls.js"></script>
 <script src="core.js"></script>
-<script src="transcribe.js"></script>
+<script src="record.js"></script>
+<script src="recording.js"></script>
+<script src="import.js"></script>
 <script src="library.js"></script>
-<script src="meetings.js"></script>
-<script src="recorder.js"></script>
-<script src="capture.js"></script>
-<script src="watch.js"></script>
 <script src="ask.js"></script>
 <script src="study.js"></script>
 <script src="ai.js"></script>
 <script src="settings.js"></script>
+<script src="watch.js"></script>
 <script src="about.js"></script>
 </body></html>

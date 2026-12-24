@@ -22,42 +22,39 @@ struct Bot {
     http: reqwest::Client,
     names: Arc<Mutex<HashMap<u64, String>>>,
     ssrc: Arc<Mutex<HashMap<u32, u64>>>,
-    /// Live transcript while OBS is not recording (no files written).
+    /// Live transcript without a recording (no files written).
     cutter: Arc<Mutex<recorder::LiveCutter>>,
     current: Arc<Mutex<Option<(GuildId, ChannelId)>>>,
     ctx: Arc<Mutex<Option<Context>>>,
     joining: Arc<tokio::sync::Mutex<()>>,
-    follow: Arc<AtomicBool>, // false = user clicked Disconnect: stay out of voice
+    /// Lines are wanted now: a recording or "live transcript only" is running.
+    wanted: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
 pub struct Discord {
     running: Mutex<Option<(Arc<serenity::gateway::ShardManager>, tokio::task::JoinHandle<()>)>>,
-    follow: Arc<AtomicBool>,
     bot: Mutex<Option<Bot>>,
 }
 
 impl Discord {
-    pub async fn restart(&self, sh: Shared, rec: Recorder) {
+    pub async fn restart(&self, sh: Shared, rec: Recorder, wanted: Arc<AtomicBool>) {
         self.stop().await;
         let agent = settings::agent(&sh);
         let token = settings::secret(&sh, "discord_bot_token.txt");
-        if !sh.status().session { return; } // only inside a meeting session
+        if !sh.status().discord_on { return; }
         let owners = settings::owner_ids(&agent);
-        let follow = agent.get("follow").and_then(|v| v.as_bool()).unwrap_or(true);
-        self.follow.store(follow, Ordering::SeqCst);
-        sh.update(|s| s.discord.paused = !follow);
-        let detail = if token.is_empty() { Some("Add the bot token in Meetings · Discord → Setup") }
-            else if owners.is_empty() { Some("Add your Discord user ID in Meetings · Discord → Setup") } else { None };
+        let detail = if token.is_empty() { Some("Add the bot token in Settings → Discord names") }
+            else if owners.is_empty() { Some("Add your Discord user ID in Settings → Discord names") } else { None };
         if let Some(d) = detail {
-            sh.update(|s| { s.discord = Default::default(); s.discord.paused = !follow; s.discord.state = "offline".into(); s.discord.detail = Some(d.into()); });
+            sh.update(|s| { s.discord = Default::default(); s.discord.state = "offline".into(); s.discord.detail = Some(d.into()); });
             return;
         }
         let bot = Bot {
             sh: sh.clone(), rec, owners, live: settings::live_model(&sh) != "off",
             http: reqwest::Client::builder().timeout(Duration::from_secs(120)).build().unwrap(),
             names: Default::default(), ssrc: Default::default(), cutter: Default::default(), current: Default::default(), ctx: Default::default(),
-            joining: Default::default(), follow: self.follow.clone(),
+            joining: Default::default(), wanted,
         };
         *self.bot.lock().unwrap() = Some(bot.clone());
         let voice_cfg = songbird::Config::default()
@@ -68,7 +65,7 @@ impl Discord {
             Ok(c) => c,
             Err(e) => { sh.update(|s| { s.discord.state = "offline".into(); s.discord.error = Some(format!("Bot login failed: {e}")); }); return; }
         };
-        if !sh.status().session { return; } // session ended while logging in
+        if !sh.status().discord_on { return; } // disconnected while logging in
         let mgr = client.shard_manager.clone();
         let sh2 = sh.clone();
         let task = tokio::spawn(async move {
@@ -77,20 +74,6 @@ impl Discord {
             }
         });
         *self.running.lock().unwrap() = Some((mgr, task));
-    }
-
-    /// Connect / Disconnect from the Home card or tray. Remembered in config.json (agent.follow).
-    pub async fn set_follow(&self, sh: &Shared, on: bool) {
-        self.follow.store(on, Ordering::SeqCst);
-        let _ = settings::update_config(sh, |c| {
-            if let Some(a) = c.get_mut("agent").and_then(|a| a.as_object_mut()) { a.insert("follow".into(), on.into()); }
-        });
-        sh.update(|s| s.discord.paused = !on);
-        let bot = self.bot.lock().unwrap().clone();
-        if let Some(bot) = bot {
-            let ctx = bot.ctx.lock().unwrap().clone();
-            if let Some(ctx) = ctx { bot.follow(&ctx).await; }
-        }
     }
 
     pub async fn stop(&self) {
@@ -124,7 +107,6 @@ impl Bot {
 
     /// The voice channel one of the owners is in, if the bot can see it.
     fn owner_channel(&self, ctx: &Context) -> Option<(GuildId, ChannelId)> {
-        if !self.follow.load(Ordering::SeqCst) { return None; }
         for o in &self.owners {
             for gid in ctx.cache.guilds() {
                 if let Some(g) = ctx.cache.guild(gid) {
@@ -288,10 +270,10 @@ impl VoiceHandler for Receiver {
                 if b.rec.active() {
                     b.cutter.lock().unwrap().reset();
                     for u in b.rec.tick(audio, &quiet) {
-                        if b.live { recorder::send_live(&b.http, u); }
+                        if b.live && b.wanted.load(Ordering::Relaxed) { recorder::send_live(&b.http, u); }
                     }
-                } else if b.live {
-                    // OBS is not recording: still show the live transcript, just keep no tracks
+                } else if b.live && b.wanted.load(Ordering::Relaxed) {
+                    // live transcript only: keep no tracks
                     let utts = b.cutter.lock().unwrap().tick(audio, &quiet);
                     for u in utts { recorder::send_live(&b.http, u); }
                 }
